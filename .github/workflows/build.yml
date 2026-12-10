@@ -27,25 +27,26 @@ jobs:
           make install
           cd ..
 
-          mkdir -p out/NoiseBrick
+                    mkdir -p out/NoiseBrick2
           arm-linux-gnueabihf-g++ -O3 -std=c++17 -march=armv7-a -mfpu=neon -mfloat-abi=hard \
-            main.cpp -o out/NoiseBrick/NoiseBrick \
+            main.cpp -o out/NoiseBrick2/NoiseBrick2 \
             -Isysroot/include -Lsysroot/lib \
             -lSDL -lpthread -lm -ldl -static
 
-          cat << 'EOF' > out/NoiseBrick.sh
+          cat << 'EOF' > out/NoiseBrick2.sh
           #!/bin/sh
-          progdir=$(dirname "$0")/NoiseBrick
+          progdir=$(dirname "$0")/NoiseBrick2
           cd "$progdir"
           export SDL_VIDEODRIVER=fbcon
           export SDL_FBDEV=/dev/fb0
           export SDL_NOMOUSE=1
-          HOME="$progdir" ./NoiseBrick > "$progdir/log.txt" 2>&1
+          HOME="$progdir" ./NoiseBrick2 > "$progdir/log.txt" 2>&1
           dd if=/dev/zero of=/dev/fb0 bs=1228800 count=1 >/dev/null 2>&1
           EOF
-          chmod +x out/NoiseBrick/NoiseBrick out/NoiseBrick.sh
+          chmod +x out/NoiseBrick2/NoiseBrick2 out/NoiseBrick2.sh
       - name: Upload ready APPS package
         uses: actions/upload-artifact@v4
         with:
           name: NoiseBrick2-GarlicOS-APPS
           path: out/
+
