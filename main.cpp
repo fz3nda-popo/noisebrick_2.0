@@ -26,20 +26,18 @@ const int MAX_DELAY_SAMPLES = SAMPLE_RATE * 2;
 const int NUM_PRESETS = 15;
 
 // Коды кнопок SDL для Anbernic RG35XX (Garlic OS)
-enum RgButtons {
+enum RGJoyButton {
     JOY_A        = 0,
     JOY_B        = 1,
     JOY_X        = 2,
     JOY_Y        = 3,
-    JOY_L1       = 4,
-    JOY_R1       = 5,
-    JOY_L2       = 6,
-    JOY_R2       = 7,
+    JOY_L1       = 5,
+    JOY_R1       = 6,
+    JOY_SELECT   = 7,
     JOY_START    = 8,
-    JOY_SELECT   = 9,
-    JOY_MENU     = 10,
-    JOY_VOL_UP   = 11,
-    JOY_VOL_DOWN = 12
+    JOY_MENU     = 9,
+    JOY_VOL_UP   = 10,
+    JOY_VOL_DOWN = 11
 };
 
 // Цветовые темы (оригинальная стоковая + угольно-серый монохром)
