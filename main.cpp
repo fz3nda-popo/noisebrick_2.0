@@ -1099,8 +1099,10 @@ void renderAudioBuffer(Sint16* outStereo, int frames) {
 // --- Примитивы 2D графики ---
 inline void putPixel(SDL_Surface* s, int x, int y, Uint32 col) {
     if ((unsigned)x >= (unsigned)s->w || (unsigned)y >= (unsigned)s->h) return;
+    // Конвертация из 0xAARRGGBB в аппаратный формат 0xAABBGGRR экрана RG35XX
+    Uint32 rbSwapped = (col & 0xFF00FF00) | ((col & 0x00FF0000) >> 16) | ((col & 0x000000FF) << 16);
     Uint32* pixels = (Uint32*)s->pixels;
-    pixels[y * (s->pitch / 4) + x] = col;
+    pixels[y * (s->pitch / 4) + x] = rbSwapped;
 }
 
 void drawLine(SDL_Surface* s, int x0, int y0, int x1, int y1, Uint32 col) {
