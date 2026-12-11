@@ -774,8 +774,11 @@ float processChannel(SynthChannel& ch, float prevChOut, bool proMode, int bpm) {
     stepModulator(ch.cutMod, ch.cutoff, ch.glide, proMode, bpm, masterBeatPhase);
 
     // Если секвенсор на частоте или фильтре запустил активный шаг — дёргаем AD-огибающую
-    if (proMode && ((ch.freqMod.mode == MOD_SEQ && ch.freqMod.stepJustTriggered) ||
-                    (ch.cutMod.mode == MOD_SEQ && ch.cutMod.stepJustTriggered))) {
+   if (appCfg.proMode) {
+    stepModulator(ch.freqMod, ch.freq, ch.glide, true, bpm, masterBeatPhase);
+    stepModulator(ch.cutMod, ch.cutoff, ch.glide, true, bpm, masterBeatPhase);
+
+    if (ch.active && (ch.freqMod.justTriggered || ch.cutMod.justTriggered)) {
         ch.triggerEnvelope();
     }
 
@@ -1202,7 +1205,9 @@ int main(int argc, char* argv[]) {
     // curRow == 3: нижние квадратики страниц
     int curCol = 0;
     int curRow = 0;
+    int subCol3 = 0; // колонка слайдера внутри канала на 3-й странице (0, 1 или 2)
     int topBtnIdx = 3;
+
 
     int rndFlashFrames = 0;
     int setFlashFrames = 0;
@@ -1323,11 +1328,11 @@ int main(int argc, char* argv[]) {
             return;
         }
 
-        if (curRow < 0 || curRow > 2) return;
+                if (curRow < 0 || curRow > 2) return;
         int chIdx = curCol / 2;
         int subCol = curCol % 2;
-        int paramIdx = curRow * 2 + subCol;
         SynthChannel& ch = channels[chIdx];
+        int paramIdx = (ch.page == 2) ? (curRow * 3 + subCol3) : (curRow * 2 + subCol);
 
         float* target = nullptr;
         if (ch.page == 0) {
@@ -1435,7 +1440,20 @@ int main(int argc, char* argv[]) {
         } else if (curRow == -1) {
             topBtnIdx = (topBtnIdx + 3) % 4;
         } else {
-            curCol = (curCol + 5) % 6;
+            int chIdx = curCol / 2;
+            if (curRow >= 0 && curRow <= 1 && channels[chIdx].page == 2) {
+                if (subCol3 > 0) {
+                    subCol3--;
+                } else {
+                    int prevCh = (chIdx + 2) % 3;
+                    curCol = prevCh * 2 + 1;
+                    subCol3 = (channels[prevCh].page == 2) ? 2 : 0;
+                }
+            } else {
+                curCol = (curCol + 5) % 6;
+                int newCh = curCol / 2;
+                subCol3 = (channels[newCh].page == 2) ? 2 : 0;
+            }
         }
     };
 
@@ -1454,7 +1472,20 @@ int main(int argc, char* argv[]) {
         } else if (curRow == -1) {
             topBtnIdx = (topBtnIdx + 1) % 4;
         } else {
-            curCol = (curCol + 1) % 6;
+            int chIdx = curCol / 2;
+            if (curRow >= 0 && curRow <= 1 && channels[chIdx].page == 2) {
+                if (subCol3 < 2) {
+                    subCol3++;
+                } else {
+                    int nextCh = (chIdx + 1) % 3;
+                    curCol = nextCh * 2;
+                    subCol3 = 0;
+                }
+            } else {
+                curCol = (curCol + 1) % 6;
+                int newCh = curCol / 2;
+                subCol3 = 0;
+            }
         }
     };
 
@@ -1478,7 +1509,8 @@ int main(int argc, char* argv[]) {
         } else if (curRow > 0) {
             curRow--;
         } else {
-            curRow = 3;
+            int chIdx = curCol / 2;
+            curRow = (channels[chIdx].page == 2) ? 1 : 2;
         }
     };
 
@@ -1496,13 +1528,20 @@ int main(int argc, char* argv[]) {
             return;
         }
         if (reverbMode) return;
-        if (curRow < 3) {
+        int chIdx = curCol / 2;
+        int maxParamRow = (channels[chIdx].page == 2) ? 1 : 2;
+        if (curRow == -1) {
+            curRow = 0;
+        } else if (curRow < maxParamRow) {
             curRow++;
+        } else if (curRow == maxParamRow) {
+            curRow = 3; // переход на квадратики страниц
         } else {
             curRow = -1;
             topBtnIdx = (curCol <= 1) ? 0 : (curCol == 2 ? 1 : (curCol <= 4 ? 2 : 3));
         }
     };
+
     while (running.load()) {
         cpuMon.update();
 
@@ -1561,13 +1600,13 @@ int main(int argc, char* argv[]) {
 
                 if (!debugMode) {
                     if (selectHeld && !anyModal) {
-                        if (ev.jhat.value & SDL_HAT_LEFT)  loadPresetSlot(currentPresetIdx - 1);
-                        if (ev.jhat.value & SDL_HAT_RIGHT) loadPresetSlot(currentPresetIdx + 1);
                         if ((ev.jhat.value & SDL_HAT_UP) || (ev.jhat.value & SDL_HAT_DOWN)) {
-                            int chIdx = curCol / 2;
-                            int maxPages = appCfg.proMode ? 3 : 2;
-                            channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
-                        }
+							int chIdx = curCol / 2;
+							int maxPages = appCfg.proMode ? 3 : 2;
+							channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
+							if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
+						}
+
                     } else {
                         if (ev.jhat.value & SDL_HAT_LEFT)  moveLeft();
                         if (ev.jhat.value & SDL_HAT_RIGHT) moveRight();
@@ -1770,11 +1809,13 @@ int main(int argc, char* argv[]) {
                         continue;
                     }
 
-                    if (selectHeld && code == JOY_A) {
-                        int maxPages = appCfg.proMode ? 3 : 2;
-                        channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
-                        continue;
-                    }
+								if (selectHeld && code == JOY_A) {
+									int maxPages = appCfg.proMode ? 3 : 2;
+									channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
+									if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
+									continue;
+								}
+
 
                     switch (code) {
                         case JOY_L1:
@@ -1800,10 +1841,12 @@ int main(int argc, char* argv[]) {
                                 } else {
                                     triggerRandomAll();
                                 }
-                            } else if (curRow == 3) {
-                                int maxPages = appCfg.proMode ? 3 : 2;
-                                channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
-                            } else {
+										} else if (curRow == 3) {
+											int maxPages = appCfg.proMode ? 3 : 2;
+											channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
+											if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
+										} else {
+
                                 lockDSP();
                                 channels[chIdx].active = !channels[chIdx].active;
                                 unlockDSP();
@@ -2217,7 +2260,7 @@ int main(int argc, char* argv[]) {
                     }
                 } else {
                     // Отрисовка 6 вертикальных слайдеров (3 сверху, 3 снизу)
-                    int selParam = (curRow >= 0 && curRow <= 2) ? (curRow * 2 + (curCol % 2)) : -1;
+                    int selParam = (curRow >= 0 && curRow <= 1) ? (curRow * 3 + subCol3) : -1;
                     bool chFocused = ((curCol / 2) == c);
 
                     for (int sIdx = 0; sIdx < 6; sIdx++) {
