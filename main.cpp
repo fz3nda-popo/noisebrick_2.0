@@ -774,13 +774,10 @@ float processChannel(SynthChannel& ch, float prevChOut, bool proMode, int bpm) {
     stepModulator(ch.cutMod, ch.cutoff, ch.glide, proMode, bpm, masterBeatPhase);
 
     // Если секвенсор на частоте или фильтре запустил активный шаг — дёргаем AD-огибающую
-   if (appCfg.proMode) {
-    stepModulator(ch.freqMod, ch.freq, ch.glide, true, bpm, masterBeatPhase);
-    stepModulator(ch.cutMod, ch.cutoff, ch.glide, true, bpm, masterBeatPhase);
-
-    if (ch.active && (ch.freqMod.justTriggered || ch.cutMod.justTriggered)) {
+    if (ch.active && (ch.freqMod.stepJustTriggered || ch.cutMod.stepJustTriggered)) {
         ch.triggerEnvelope();
     }
+
 
     // 3. Расчёт AD-огибающей (Attack / Decay)
     if (ch.envAttackPhase) {
@@ -800,7 +797,7 @@ float processChannel(SynthChannel& ch, float prevChOut, bool proMode, int bpm) {
     // Если включён секвенсор (и не включён постоянный Drone), канал звучит по шагам и AD-огибающей
     bool seqDriving = proMode && (ch.freqMod.mode == MOD_SEQ || ch.cutMod.mode == MOD_SEQ);
     float env = 0.0f;
-    if (seqDriving && !ch.active) {
+    if (seqDriving && ch.active) {
         bool stepOn = (ch.freqMod.mode == MOD_SEQ ? ch.freqMod.stepGate : true) &&
                       (ch.cutMod.mode == MOD_SEQ ? ch.cutMod.stepGate : true);
         env = stepOn ? ch.trigEnv : 0.0f;
