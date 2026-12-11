@@ -40,7 +40,6 @@ enum RGJoyButton {
     JOY_VOL_DOWN = 11
 };
 
-// Цветовые темы (оригинальная стоковая + угольно-серый монохром)
 struct UITheme {
     const char* name;
     Uint32 bg;
@@ -52,6 +51,7 @@ struct UITheme {
     Uint32 ch[3];
     Uint32 bgArc;
     Uint32 scopeCol;
+    Uint32 focusCol;
     Uint32 setupCol;
     Uint32 presetCol;
     Uint32 revCol;
@@ -60,26 +60,31 @@ struct UITheme {
 
 const UITheme THEMES[2] = {
     {
-        "STOCK DEFAULT",
-        0xFF141518, 0xFF1A1C22, 0xFF282B34, 0xFFE6E8EE, 0xFF6B7280, 0xFF9CA3AF,
-        { 0xFF00E5FF, 0xFFFF8C00, 0xFFD500F9 }, // CH1 циан, CH2 оранжевый, CH3 фиолетовый
-        0xFF252830, 0xFF10B981,
-        0xFFFFD600, // SETUP жёлтый
-        0xFF38BDF8, // PRESET синий/голубой
-        0xFFFF4081, // RVRB розовый
-        0xFFFF2A55  // RANDOM красный
+        "ORION Mint",
+        0xFF151618, // bg: глубокий матовый тёмно-серый
+        0xFF1E2024, // panelBg: тёмно-серая подложка окон
+        0xFF363940, // grid: неяркий спокойный серый для рамок
+        0xFFC4C8CE, // textMain: нейтральный светло-серый текст
+        0xFF686D76, // textDim: приглушённый серый
+        0xFF9EA3AC, // titleCol: спокойный серый заголовок
+        { 0xFFF26430, 0xFFE0823D, 0xFFBA5832 }, // CH1..CH3: 3 оттенка оранжевого
+        0xFF282B30, // bgArc: тёмно-серая подложка дуг
+        0xFF7EA88E, // scopeCol: шалфейно-мятный осциллограф
+        0xFF7EA88E, // focusCol: шалфейно-мятная рамка выделения
+        0xFFF26430, // setupCol: оранжевая активация SETUP
+        0xFF7EA88E, // presetCol: шалфейно-мятная вспышка при сохранении пресета
+        0xFFF26430, // revCol: оранжевая активация RVRB
+        0xFFF26430  // rndCol: оранжевая активация RANDOM
     },
     {
-        "MONO CHARCOAL",
-        0xFF101113, 0xFF181A1E, 0xFF262930, 0xFFD4D7DD, 0xFF5C616B, 0xFF9BA1AC,
-        { 0xFFC8CCD4, 0xFF9EA4B0, 0xFF787E8A }, // Угольно-серые оттенки каналов
-        0xFF22252B, 0xFFB0B6C0,
-        0xFFB8BEC8, // SETUP светло-серый
-        0xFF9AA0AA, // PRESET серый
-        0xFFA8AEB8, // RVRB серый
-        0xFFD0D4DC  // RANDOM графитово-белый
+        "MONOCHROM",
+        0xFF101113, 0xFF181A1E, 0xFF2A2D34, 0xFFD4D7DD, 0xFF5C616B, 0xFF9BA1AC,
+        { 0xFFC8CCD4, 0xFF9EA4B0, 0xFF787E8A },
+        0xFF22252B, 0xFFB0B6C0, 0xFFE6E8EE,
+        0xFFB8BEC8, 0xFF9AA0AA, 0xFFA8AEB8, 0xFFD0D4DC
     }
 };
+
 
 
 // Цвета осциллографа (0 = THEME, 1..5 = фиксированные)
