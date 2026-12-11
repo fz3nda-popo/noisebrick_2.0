@@ -1,289 +1,387 @@
+// === [BLOCK 1 START] ===
 #include <SDL/SDL.h>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
+#include <cstdlib>
+#include <cstdio>
 #include <ctime>
+#include <vector>
 #include <string>
 #include <algorithm>
-#include <vector>
-#include <thread>
 #include <atomic>
+#include <thread>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 
+// Разрешение экрана Anbernic RG35XX
 const int SCREEN_W = 640;
 const int SCREEN_H = 480;
+
+// Аудио параметры
 const int SAMPLE_RATE = 44100;
-const int BUFFER_SIZE = 2048;
-const int MAX_DELAY_SAMPLES = SAMPLE_RATE;
+const int BUFFER_SIZE = 512;
+const int MAX_DELAY_SAMPLES = SAMPLE_RATE * 2;
 const int NUM_PRESETS = 15;
 
-// Подтверждённая карта кнопок RG35XX (GarlicOS)
-enum RGJoyButton {
+// Коды кнопок SDL для RG35XX (Garlic OS / Stock)
+enum RgButtons {
     JOY_A        = 0,
     JOY_B        = 1,
     JOY_X        = 2,
     JOY_Y        = 3,
-    JOY_L1       = 5,
-    JOY_R1       = 6,
-    JOY_SELECT   = 7,
-    JOY_START    = 8,
-    JOY_MENU     = 9,
-    JOY_VOL_UP   = 10,
-    JOY_VOL_DOWN = 11
+    JOY_L1       = 4,
+    JOY_R1       = 5,
+    JOY_SELECT   = 6,
+    JOY_START    = 7,
+    JOY_MENU     = 8,
+    JOY_VOL_UP   = 9,
+    JOY_VOL_DOWN = 10,
+    JOY_L2       = 11,
+    JOY_R2       = 12
 };
 
-// Встроенный пиксельный шрифт 5x7 (ASCII 32..95)
-static const uint8_t FONT5X7[][5] = {
-    {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
-    {0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},
-    {0x36,0x49,0x55,0x22,0x50},{0x00,0x05,0x03,0x00,0x00},{0x00,0x1C,0x22,0x41,0x00},
-    {0x00,0x41,0x22,0x1C,0x00},{0x14,0x08,0x3E,0x08,0x14},{0x08,0x08,0x3E,0x08,0x08},
-    {0x00,0x50,0x30,0x00,0x00},{0x08,0x08,0x08,0x08,0x08},{0x00,0x60,0x60,0x00,0x00},
-    {0x20,0x10,0x08,0x04,0x02},{0x3E,0x51,0x49,0x45,0x3E},{0x00,0x42,0x7F,0x40,0x00},
-    {0x42,0x61,0x51,0x49,0x46},{0x21,0x41,0x45,0x4B,0x31},{0x18,0x14,0x12,0x7F,0x10},
-    {0x27,0x45,0x45,0x45,0x39},{0x3C,0x4A,0x49,0x49,0x30},{0x01,0x71,0x09,0x05,0x03},
-    {0x36,0x49,0x49,0x49,0x36},{0x06,0x49,0x49,0x29,0x1E},{0x00,0x36,0x36,0x00,0x00},
-    {0x00,0x56,0x36,0x00,0x00},{0x08,0x14,0x22,0x41,0x00},{0x14,0x14,0x14,0x14,0x14},
-    {0x00,0x41,0x22,0x14,0x08},{0x02,0x01,0x51,0x09,0x06},{0x32,0x49,0x79,0x41,0x3E},
-    {0x7E,0x11,0x11,0x11,0x7E},{0x7F,0x49,0x49,0x49,0x36},{0x3E,0x41,0x41,0x41,0x22},
-    {0x7F,0x41,0x41,0x22,0x1C},{0x7F,0x49,0x49,0x49,0x41},{0x7F,0x09,0x09,0x09,0x01},
-    {0x3E,0x41,0x49,0x49,0x7A},{0x7F,0x08,0x08,0x08,0x7F},{0x00,0x41,0x7F,0x41,0x00},
-    {0x20,0x40,0x41,0x3F,0x01},{0x7F,0x08,0x14,0x22,0x41},{0x7F,0x40,0x40,0x40,0x40},
-    {0x7F,0x02,0x0C,0x02,0x7F},{0x7F,0x04,0x08,0x10,0x7F},{0x3E,0x41,0x41,0x41,0x3E},
-    {0x7F,0x09,0x09,0x09,0x06},{0x3E,0x41,0x51,0x21,0x5E},{0x7F,0x09,0x19,0x29,0x46},
-    {0x46,0x49,0x49,0x49,0x31},{0x01,0x01,0x7F,0x01,0x01},{0x3F,0x40,0x40,0x40,0x3F},
-    {0x1F,0x20,0x40,0x20,0x1F},{0x3F,0x40,0x38,0x40,0x3F},{0x63,0x14,0x08,0x14,0x63},
-    {0x07,0x08,0x70,0x08,0x07},{0x61,0x51,0x49,0x45,0x43},{0x00,0x7F,0x41,0x41,0x00},
-    {0x02,0x04,0x08,0x10,0x20},{0x00,0x41,0x41,0x7F,0x00},{0x04,0x02,0x01,0x02,0x04},
-    {0x40,0x40,0x40,0x40,0x40}
-};
-
-// --- Цветовые схемы интерфейса ---
+// Цветовые темы
 struct UITheme {
     const char* name;
     Uint32 bg;
     Uint32 panelBg;
     Uint32 grid;
-    Uint32 bgArc;
     Uint32 textMain;
     Uint32 textDim;
     Uint32 titleCol;
-    Uint32 scopeCol;
     Uint32 ch[3];
-    Uint32 revCol;
+    Uint32 bgArc;
+    Uint32 scopeCol;
     Uint32 setupCol;
     Uint32 presetCol;
+    Uint32 revCol;
     Uint32 rndCol;
 };
 
-static const UITheme THEMES[4] = {
+const UITheme THEMES[4] = {
     {
         "GRAIN DEFAULT",
-        0xFF111215, 0xFF161920, 0xFF242730, 0xFF2A2E39,
-        0xFFB8BECA, 0xFF6B7280, 0xFFFFFFFF, 0xFFE5E7EB,
-        { 0xFF00E5FF, 0xFFFFB300, 0xFFFF4081 },
-        0xFFA855F7, 0xFFF59E0B, 0xFF10B981, 0xFF00E5FF
+        0xFF141518, 0xFF1A1C22, 0xFF282B34, 0xFFE6E8EE, 0xFF6B7280, 0xFF9CA3AF,
+        { 0xFF00E5FF, 0xFFFF8C00, 0xFFD500F9 },
+        0xFF252830, 0xFF10B981, 0xFF60A5FA, 0xFF38BDF8, 0xFFA855F7, 0xFFFF2A55
     },
     {
         "TEENAGE OP-1",
-        0xFF1A1B1E, 0xFF222428, 0xFF34373E, 0xFF3A3E46,
-        0xFFE4E6EB, 0xFF8E939E, 0xFFFFFFFF, 0xFFFF5500,
-        { 0xFFFF5500, 0xFF38BDF8, 0xFF4ADE80 },
-        0xFFC084FC, 0xFFFF5500, 0xFF4ADE80, 0xFF38BDF8
+        0xFFE6E7EA, 0xFFD9DBE0, 0xFFB8BCC4, 0xFF18191C, 0xFF6E737D, 0xFF111215,
+        { 0xFF0099CC, 0xFFFF5500, 0xFF00A859 },
+        0xFFC2C6CE, 0xFF0099CC, 0xFF3B82F6, 0xFF0284C7, 0xFF7C3AED, 0xFFE11D48
     },
     {
         "MONO AMBER",
-        0xFF120D06, 0xFF1B1308, 0xFF33230E, 0xFF3D2910,
-        0xFFFBBF24, 0xFF926015, 0xFFFEF3C7, 0xFFF59E0B,
-        { 0xFFF59E0B, 0xFFD97706, 0xFFFBBF24 },
-        0xFFF59E0B, 0xFFD97706, 0xFFFBBF24, 0xFFFEF3C7
+        0xFF120C04, 0xFF1C1307, 0xFF36240D, 0xFFFFB000, 0xFF8C5808, 0xFFFFB000,
+        { 0xFFFFB000, 0xFFFF8800, 0xFFFFD040 },
+        0xFF2B1C09, 0xFFFFB000, 0xFFFFB000, 0xFFFF9500, 0xFFFFC833, 0xFFFF6600
     },
     {
         "MONO WHITE",
-        0xFF0E0E10, 0xFF17171A, 0xFF2C2C32, 0xFF34343B,
-        0xFFD4D4D8, 0xFF71717A, 0xFFFFFFFF, 0xFFFFFFFF,
-        { 0xFFFFFFFF, 0xFFA1A1AA, 0xFFE4E4E7 },
-        0xFFD4D4D8, 0xFFA1A1AA, 0xFFE4E4E7, 0xFFFFFFFF
+        0xFF0D0E10, 0xFF16181C, 0xFF2C3038, 0xFFF3F4F6, 0xFF6B7280, 0xFFFFFFFF,
+        { 0xFFFFFFFF, 0xFFD1D5DB, 0xFF9CA3AF },
+        0xFF23262E, 0xFFFFFFFF, 0xFFE5E7EB, 0xFFD1D5DB, 0xFF9CA3AF, 0xFFFFFFFF
     }
 };
 
-// --- 1D-шум Перлина (3 октавы фрактального шума) ---
-static const uint8_t PERLIN_PERM[512] = {
-    151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,69,142,8,99,37,240,21,10,23,
-    190,6,148,247,120,234,75,0,26,197,62,94,252,219,203,117,35,11,32,57,177,33,88,237,149,56,87,174,
-    20,125,136,171,168,68,175,74,165,71,134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,
-    230,220,105,92,41,55,46,245,40,244,102,143,54,65,25,63,161,1,216,80,73,209,76,132,187,208,89,18,
-    169,200,196,135,130,116,188,159,86,164,100,109,198,173,186,3,64,52,217,226,250,124,123,5,202,38,
-    147,118,126,255,82,85,212,207,206,59,227,47,16,58,17,182,189,28,42,223,183,170,213,119,248,152,2,
-    44,154,163,70,221,153,101,155,167,43,172,9,129,22,39,253,19,98,108,110,79,113,224,232,178,185,
-    112,104,218,246,97,228,251,34,242,193,238,210,144,12,191,179,162,241,81,51,145,235,249,14,239,
-    107,49,192,214,31,181,199,106,157,184,84,204,176,115,121,50,45,127,4,150,254,138,236,205,93,222,
-    114,67,29,24,72,243,141,128,195,78,66,215,61,156,180,
-    151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,69,142,8,99,37,240,21,10,23,
-    190,6,148,247,120,234,75,0,26,197,62,94,252,219,203,117,35,11,32,57,177,33,88,237,149,56,87,174,
-    20,125,136,171,168,68,175,74,165,71,134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,
-    230,220,105,92,41,55,46,245,40,244,102,143,54,65,25,63,161,1,216,80,73,209,76,132,187,208,89,18,
-    169,200,196,135,130,116,188,159,86,164,100,109,198,173,186,3,64,52,217,226,250,124,123,5,202,38,
-    147,118,126,255,82,85,212,207,206,59,227,47,16,58,17,182,189,28,42,223,183,170,213,119,248,152,2,
-    44,154,163,70,221,153,101,155,167,43,172,9,129,22,39,253,19,98,108,110,79,113,224,232,178,185,
-    112,104,218,246,97,228,251,34,242,193,238,210,144,12,191,179,162,241,81,51,145,235,249,14,239,
-    107,49,192,214,31,181,199,106,157,184,84,204,176,115,121,50,45,127,4,150,254,138,236,205,93,222,
-    114,67,29,24,72,243,141,128,195,78,66,215,61,156,180
+// Цвета осциллографа (0 = THEME, 1..5 = фиксированные)
+const char* SCOPE_COLOR_NAMES[6] = { "THEME", "CYAN", "GREEN", "AMBER", "PINK", "WHITE" };
+const Uint32 SCOPE_CUSTOM_COLS[6] = { 0, 0xFF00E5FF, 0xFF10B981, 0xFFFFB000, 0xFFFF2A85, 0xFFFFFFFF };
+
+// Режимы выходной громкости для наушников / динамика
+const char* GAIN_MODE_NAMES[3] = { "LOW (16 OHM)", "MED (STUDIO)", "HIGH (SPEAKER)" };
+const float GAIN_MODE_MULTS[3] = { 0.25f, 0.55f, 1.00f };
+
+const char* WAVE_NAMES[] = { "SIN", "TRI", "SAW", "SQR", "PLS", "NOI", "PNK", "MTL" };
+const int WAVE_COUNT = 8;
+
+const char* DIST_NAMES[] = { "SOFT", "HARD", "FOLD", "BITS", "SRAT", "RING" };
+const int DIST_COUNT = 6;
+
+// Музыкальные лады (Audiomodern Riffer style)
+enum ScaleType {
+    SCALE_FREE = 0,
+    SCALE_CHROM,
+    SCALE_MAJOR,
+    SCALE_MINOR,
+    SCALE_PENTA,
+    SCALE_DORIAN,
+    SCALE_PHRYG,
+    SCALE_COUNT
 };
 
-inline float fadeCurve(float t) { return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f); }
-inline float grad1D(int hash, float x) { return ((hash & 1) == 0) ? x : -x; }
+const char* SCALE_NAMES[SCALE_COUNT] = {
+    "FREE", "CHROM", "MAJOR", "MINOR", "PENTA", "DORIAN", "PHRYG"
+};
 
-float perlin1D(float x) {
-    int xi = (int)std::floor(x) & 255;
-    float xf = x - std::floor(x);
-    float u = fadeCurve(xf);
-    float g0 = grad1D(PERLIN_PERM[xi], xf);
-    float g1 = grad1D(PERLIN_PERM[xi + 1], xf - 1.0f);
-    return (g0 + u * (g1 - g0)) * 2.0f;
+const char* NOTE_NAMES[12] = {
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+};
+
+// Интервалы полутонов для каждого лада
+const int SCALE_INTERVALS[SCALE_COUNT][12] = {
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, // FREE (не используется как сетка)
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, // CHROM (12)
+    {0, 2, 4, 5, 7, 9, 11, 0, 0, 0, 0, 0},  // MAJOR (7)
+    {0, 2, 3, 5, 7, 8, 10, 0, 0, 0, 0, 0},  // MINOR (7)
+    {0, 3, 5, 7, 10, 0, 0, 0, 0, 0, 0, 0},  // PENTA (5)
+    {0, 2, 3, 5, 7, 9, 10, 0, 0, 0, 0, 0},  // DORIAN (7)
+    {0, 1, 3, 5, 7, 8, 10, 0, 0, 0, 0, 0}   // PHRYG (7)
+};
+const int SCALE_SIZES[SCALE_COUNT] = { 12, 12, 7, 7, 5, 7, 7 };
+
+// Преобразование нормализованного значения (0..1) в квантованную высоту по ладу и октавам
+inline float quantizeStepToFreqNorm(float stepVal, float baseFreqNorm, int rangeOct, int scaleType, int rootNote, int* outMidiNote = nullptr) {
+    // Базовая частота канала (30 Гц .. 2000 Гц) -> MIDI нота
+    float baseHz = 30.0f * std::pow(66.666f, baseFreqNorm);
+    float baseMidi = 69.0f + 12.0f * std::log2(std::max(16.0f, baseHz) / 440.0f);
+
+    if (scaleType == SCALE_FREE) {
+        float targetHz = baseHz * std::pow(2.0f, (stepVal - 0.5f) * 2.0f * (float)rangeOct);
+        targetHz = std::clamp(targetHz, 20.0f, 8000.0f);
+        if (outMidiNote) {
+            *outMidiNote = (int)std::round(69.0f + 12.0f * std::log2(targetHz / 440.0f));
+        }
+        return std::clamp(std::log(targetHz / 30.0f) / std::log(66.666f), 0.0f, 1.0f);
+    }
+
+    // Привязываем центр диапазона к ближайшей тонике (rootNote) от текущей базовой частоты
+    int baseOct = (int)std::floor((baseMidi - (float)rootNote) / 12.0f);
+    int rootMidi = baseOct * 12 + rootNote;
+
+    int degPerOct = SCALE_SIZES[scaleType];
+    int totalSteps = degPerOct * rangeOct;
+    int idx = (int)std::round(stepVal * (float)totalSteps);
+    idx = std::clamp(idx, 0, totalSteps);
+
+    int octOffset = idx / degPerOct;
+    int degInOct  = idx % degPerOct;
+    int midiNote  = rootMidi + octOffset * 12 + SCALE_INTERVALS[scaleType][degInOct];
+    midiNote = std::clamp(midiNote, 12, 115);
+
+    if (outMidiNote) *outMidiNote = midiNote;
+
+    float targetHz = 440.0f * std::pow(2.0f, (midiNote - 69.0f) / 12.0f);
+    return std::clamp(std::log(targetHz / 30.0f) / std::log(66.666f), 0.0f, 1.0f);
 }
 
-float evalPerlinMod(double pos, float scale, float contrast) {
-    float n = perlin1D((float)pos);
-    if (scale > 0.05f) {
-        float oct2Amt = std::min(1.0f, scale * 1.5f) * 0.45f;
-        n += perlin1D((float)(pos * (2.0 + scale * 4.0))) * oct2Amt;
-    }
-    if (scale > 0.45f) {
-        float oct3Amt = ((scale - 0.45f) / 0.55f) * 0.25f;
-        n += perlin1D((float)(pos * (5.0 + scale * 9.0))) * oct3Amt;
-    }
-    n = std::clamp(n, -1.0f, 1.0f);
-    float drive = 0.25f + contrast * 3.2f;
-    float shaped = std::tanh(n * drive);
-    float amp = 0.12f + contrast * 0.88f;
-    return std::clamp(shaped * amp, -1.0f, 1.0f);
+inline void formatMidiNote(int midi, char* outBuf, size_t bufSz) {
+    int m = std::clamp(midi, 0, 127);
+    int noteIdx = m % 12;
+    int octave  = (m / 12) - 1;
+    std::snprintf(outBuf, bufSz, "%s%d", NOTE_NAMES[noteIdx], octave);
 }
 
-// --- Монитор загрузки CPU (обновление раз в секунду) ---
+// Встроенный пиксельный шрифт 5x7
+struct Glyph { char c; uint8_t cols[5]; };
+static const Glyph FONT_5X7[] = {
+    {' ', {0x00,0x00,0x00,0x00,0x00}}, {'-', {0x08,0x08,0x08,0x08,0x08}},
+    {'.', {0x00,0x60,0x60,0x00,0x00}}, {':', {0x00,0x36,0x36,0x00,0x00}},
+    {'/', {0x20,0x10,0x08,0x04,0x02}}, {'%', {0x62,0x64,0x08,0x13,0x23}},
+    {'+', {0x08,0x08,0x3E,0x08,0x08}}, {'=', {0x14,0x14,0x14,0x14,0x14}},
+    {'!', {0x00,0x00,0x5F,0x00,0x00}}, {'*', {0x14,0x08,0x3E,0x08,0x14}},
+    {'#', {0x14,0x7F,0x14,0x7F,0x14}}, {'(', {0x00,0x1C,0x22,0x41,0x00}},
+    {')', {0x00,0x41,0x22,0x1C,0x00}}, {'[', {0x00,0x7F,0x41,0x41,0x00}},
+    {']', {0x00,0x41,0x41,0x7F,0x00}}, {'<', {0x08,0x14,0x22,0x41,0x00}},
+    {'>', {0x00,0x41,0x22,0x14,0x08}},
+    {'0', {0x3E,0x51,0x49,0x45,0x3E}}, {'1', {0x00,0x42,0x7F,0x40,0x00}},
+    {'2', {0x42,0x61,0x51,0x49,0x46}}, {'3', {0x21,0x41,0x45,0x4B,0x31}},
+    {'4', {0x18,0x14,0x12,0x7F,0x10}}, {'5', {0x27,0x45,0x45,0x45,0x39}},
+    {'6', {0x3C,0x4A,0x49,0x49,0x30}}, {'7', {0x01,0x71,0x09,0x05,0x03}},
+    {'8', {0x36,0x49,0x49,0x49,0x36}}, {'9', {0x06,0x49,0x49,0x29,0x1E}},
+    {'A', {0x7E,0x11,0x11,0x11,0x7E}}, {'B', {0x7F,0x49,0x49,0x49,0x36}},
+    {'C', {0x3E,0x41,0x41,0x41,0x22}}, {'D', {0x7F,0x41,0x41,0x22,0x1C}},
+    {'E', {0x7F,0x49,0x49,0x49,0x41}}, {'F', {0x7F,0x09,0x09,0x09,0x01}},
+    {'G', {0x3E,0x41,0x49,0x49,0x7A}}, {'H', {0x7F,0x08,0x08,0x08,0x7F}},
+    {'I', {0x00,0x41,0x7F,0x41,0x00}}, {'J', {0x20,0x40,0x41,0x3F,0x01}},
+    {'K', {0x7F,0x08,0x14,0x22,0x41}}, {'L', {0x7F,0x40,0x40,0x40,0x40}},
+    {'M', {0x7F,0x02,0x0C,0x02,0x7F}}, {'N', {0x7F,0x04,0x08,0x10,0x7F}},
+    {'O', {0x3E,0x41,0x41,0x41,0x3E}}, {'P', {0x7F,0x09,0x09,0x09,0x06}},
+    {'Q', {0x3E,0x41,0x51,0x21,0x5E}}, {'R', {0x7F,0x09,0x19,0x29,0x46}},
+    {'S', {0x46,0x49,0x49,0x49,0x31}}, {'T', {0x01,0x01,0x7F,0x01,0x01}},
+    {'U', {0x3F,0x40,0x40,0x40,0x3F}}, {'V', {0x1F,0x20,0x40,0x20,0x1F}},
+    {'W', {0x3F,0x40,0x38,0x40,0x3F}}, {'X', {0x63,0x14,0x08,0x14,0x63}},
+    {'Y', {0x07,0x08,0x70,0x08,0x07}}, {'Z', {0x61,0x51,0x49,0x45,0x43}}
+};
+
+// 1D Шум Перлина (1 октава + вторая гармоника для Scale)
+inline float hash1D(int x) {
+    uint32_t n = (uint32_t)x * 1597334677U;
+    n = (n ^ (n >> 16)) * 2246822519U;
+    n = (n ^ (n >> 13)) * 3266489917U;
+    n ^= (n >> 16);
+    return (float)(n & 0xFFFF) / 32768.0f - 1.0f;
+}
+
+inline float perlin1D(double x) {
+    int xi = (int)std::floor(x);
+    float xf = (float)(x - (double)xi);
+    float u = xf * xf * xf * (xf * (xf * 6.0f - 15.0f) + 10.0f);
+    float g0 = hash1D(xi) * xf;
+    float g1 = hash1D(xi + 1) * (xf - 1.0f);
+    return (g0 + u * (g1 - g0)) * 1.45f;
+}
+
+inline float evalPerlinMod(double pos, float scale, float contrast) {
+    float n1 = perlin1D(pos);
+    float n2 = perlin1D(pos * 2.13 + 17.3) * 0.45f;
+    float raw = n1 * (1.0f - scale * 0.45f) + n2 * scale;
+    float gain = 0.65f + contrast * 2.2f;
+    return std::tanh(raw * gain);
+}
+
+// Монитор загрузки CPU (Linux /proc/stat + /proc/self/stat)
 struct CpuMonitor {
     unsigned long long prevTotal = 0;
     unsigned long long prevIdle = 0;
     unsigned long long prevProc = 0;
     float sysCpuPct = 0.0f;
     float appCpuPct = 0.0f;
-    Uint32 lastTick = 0;
+    Uint32 lastCheckMs = 0;
 
     void update() {
         Uint32 now = SDL_GetTicks();
-        if (now - lastTick < 1000 && lastTick != 0) return;
-        lastTick = now;
+        if (now - lastCheckMs < 1000 && lastCheckMs != 0) return;
+        lastCheckMs = now;
 
-        unsigned long long u = 0, n = 0, s = 0, id = 0, io = 0, irq = 0, sirq = 0;
-        FILE* f = std::fopen("/proc/stat", "r");
-        if (f) {
-            if (std::fscanf(f, "cpu %llu %llu %llu %llu %llu %llu %llu", &u, &n, &s, &id, &io, &irq, &sirq) >= 4) {
-                unsigned long long idleAll = id + io;
-                unsigned long long totalAll = u + n + s + idleAll + irq + sirq;
-                if (prevTotal > 0 && totalAll > prevTotal) {
-                    unsigned long long dTotal = totalAll - prevTotal;
+        unsigned long long user = 0, nice = 0, sys = 0, idle = 0, iowait = 0, irq = 0, softirq = 0;
+        FILE* fStat = std::fopen("/proc/stat", "r");
+        if (fStat) {
+            if (std::fscanf(fStat, "cpu %llu %llu %llu %llu %llu %llu %llu",
+                            &user, &nice, &sys, &idle, &iowait, &irq, &softirq) >= 4) {
+                unsigned long long total = user + nice + sys + idle + iowait + irq + softirq;
+                unsigned long long idleAll = idle + iowait;
+                if (prevTotal > 0 && total > prevTotal) {
+                    unsigned long long dTotal = total - prevTotal;
                     unsigned long long dIdle = idleAll - prevIdle;
-                    sysCpuPct = 100.0f * (float)(dTotal - dIdle) / (float)dTotal;
-                    sysCpuPct = std::clamp(sysCpuPct, 0.0f, 100.0f);
-
-                    FILE* fp = std::fopen("/proc/self/stat", "r");
-                    if (fp) {
-                        char buf[512];
-                        if (std::fgets(buf, sizeof(buf), fp)) {
-                            char* rparen = std::strrchr(buf, ')');
-                            if (rparen) {
-                                unsigned long long utime = 0, stime = 0;
-                                // Поля после ')': state(1) ppid(2) pgrp(3) session(4) tty(5) tpgid(6) flags(7) minflt(8) cminflt(9) majflt(10) cmajflt(11) utime(12) stime(13)
-                                if (std::sscanf(rparen + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &utime, &stime) == 2) {
-                                    unsigned long long procNow = utime + stime;
-                                    if (prevProc > 0 && procNow >= prevProc) {
-                                        appCpuPct = 100.0f * (float)(procNow - prevProc) / (float)dTotal;
-                                        appCpuPct = std::clamp(appCpuPct, 0.0f, 100.0f);
-                                    }
-                                    prevProc = procNow;
-                                }
-                            }
-                        }
-                        std::fclose(fp);
-                    }
+                    sysCpuPct = std::clamp(100.0f * (float)(dTotal - dIdle) / (float)dTotal, 0.0f, 100.0f);
                 }
-                prevTotal = totalAll;
+
+                unsigned long long utime = 0, stime = 0;
+                FILE* fSelf = std::fopen("/proc/self/stat", "r");
+                if (fSelf) {
+                    char buf[512];
+                    if (std::fgets(buf, sizeof(buf), fSelf)) {
+                        char* rparen = std::strrchr(buf, ')');
+                        if (rparen) {
+                            std::sscanf(rparen + 2,
+                                        "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu",
+                                        &utime, &stime);
+                            unsigned long long procTotal = utime + stime;
+                            if (prevProc > 0 && total > prevTotal && procTotal >= prevProc) {
+                                appCpuPct = std::clamp(100.0f * (float)(procTotal - prevProc) / (float)(total - prevTotal), 0.0f, 100.0f);
+                            }
+                            prevProc = procTotal;
+                        }
+                    }
+                    std::fclose(fSelf);
+                }
+
+                prevTotal = total;
                 prevIdle = idleAll;
             }
-            std::fclose(f);
+            std::fclose(fStat);
         }
     }
 };
-
-enum WaveType { WAVE_SIN = 0, WAVE_SAW, WAVE_SQR, WAVE_WHT, WAVE_PNK, WAVE_MTL, WAVE_COUNT };
-const char* WAVE_NAMES[] = { "SIN", "SAW", "SQR", "WHT", "PNK", "MTL" };
-enum DistType { DIST_DRV = 0, DIST_BIT, DIST_FLD, DIST_RNG, DIST_COUNT };
-const char* DIST_NAMES[] = { "DRV", "BIT", "FLD", "RNG" };
-// Режим модулятора: 0 = MANUAL, 1 = PERLIN, 2 = SEQUENCER
-enum ModMode { MOD_MANUAL = 0, MOD_PERLIN = 1, MOD_SEQ = 2 };
-// Модуль движения для одного параметра (FREQ или CUT)
-struct ParamModulator {
-int mode = MOD_MANUAL;
-// Параметры Перлина
-float perlinSpeed = 0.35f;
-float perlinScale = 0.30f;
-float perlinContrast = 0.55f;
-double perlinPos = 0.0;
-// Параметры Микро-секвенсора
-int seqLen = 8;          // 8 или 16 шагов
-bool seqSync = true;     // true = SYNC по мастер-BPM, false = FREE
-int seqDivIdx = 2;       // 0: 1/4, 1: 1/8, 2: 1/16, 3: 1/32
-float seqFreeRate = 0.4f;// Скорость в режиме FREE (1 .. 20 шагов/сек)
-int seqRangeOct = 2;     // Диапазон: 1, 2 или 3 октавы
-bool stepActive[16];     // Включен ли шаг (пауза, если false)
-float stepVal[16];       // Значение шага (0.0 .. 1.0 внутри выбранного диапазона)
-double seqPhase = 0.0;
-int currentStep = 0;
-float currentOutput = 0.0f; // Текущая модулированная позиция (0.0 .. 1.0)
-float smoothedOutput = 0.0f;
-bool stepGate = false;
-bool stepJustTriggered = false;
-void init(double seedOffset) {
-mode = MOD_MANUAL;
-perlinSpeed = 0.35f;
-perlinScale = 0.30f;
-perlinContrast = 0.55f;
-perlinPos = seedOffset;
-seqLen = 8;
-seqSync = true;
-seqDivIdx = 2;
-seqFreeRate = 0.4f;
-seqRangeOct = 2;
-for (int i = 0; i < 16; i++) {
-stepActive[i] = (i % 2 == 0);
-stepVal[i] = (float)(i % 4) / 3.0f;
-}
-seqPhase = 0.0;
-currentStep = 0;
-currentOutput = 0.0f;
-smoothedOutput = 0.0f;
-stepGate = false;
-stepJustTriggered = false;
-}
-void randomizeSeq() {
-for (int i = 0; i < 16; i++) {
-stepActive[i] = ((rand() % 100) < 68); // ~68% шагов с нотой, остальные — ритмические паузы
-stepVal[i] = (float)rand() / (float)RAND_MAX;
-}
-// Гарантируем, что хотя бы первый шаг звучит
-stepActive[0] = true;
-}
-float getPerlinRateHz() const {
-return 0.08f * std::pow(180.0f, perlinSpeed);
-}
-float getFreeStepsPerSec() const {
-return 1.0f + seqFreeRate * 19.0f; // 1 .. 20 шагов/сек
-}
+ 
+enum ModMode {
+    MOD_MANUAL = 0,
+    MOD_PERLIN = 1,
+    MOD_SEQ    = 2
 };
+
+struct ParamModulator {
+    int mode = MOD_MANUAL;
+
+    // Параметры Перлина
+    float perlinSpeed    = 0.25f;
+    float perlinScale    = 0.35f;
+    float perlinContrast = 0.50f;
+    double perlinPos     = 0.0;
+
+    // Параметры секвенсора (Audiomodern Riffer style)
+    int seqLen        = 8;     // 8 или 16 шагов
+    bool seqSync      = true;  // true = SYNC (BPM), false = FREE (Hz)
+    int seqDivIdx     = 2;     // 0: 1/4, 1: 1/8, 2: 1/16, 3: 1/32
+    float seqFreeRate = 0.35f; // 0.5 .. 20 шагов/сек
+    int seqRangeOct   = 2;     // 1, 2 или 3 октавы
+    int seqScale      = SCALE_PENTA; // Лад (FREE, CHROM, MAJOR, MINOR, PENTA, DORIAN, PHRYG)
+    int seqRoot       = 0;     // Корневая нота (0 = C .. 11 = B)
+
+    bool stepActive[16];
+    float stepVal[16];
+
+    // Рантайм-состояние
+    int currentStep         = 0;
+    double freeStepPhase    = 0.0;
+    int lastSyncStep        = -1;
+    float currentOutput     = 0.5f;
+    float smoothedOutput    = 0.5f;
+    bool stepJustTriggered  = false;
+
+    void init(double seedOffset) {
+        mode = MOD_MANUAL;
+        perlinSpeed = 0.25f;
+        perlinScale = 0.35f;
+        perlinContrast = 0.50f;
+        perlinPos = seedOffset;
+
+        seqLen = 8;
+        seqSync = true;
+        seqDivIdx = 2;
+        seqFreeRate = 0.35f;
+        seqRangeOct = 2;
+        seqScale = SCALE_PENTA;
+        seqRoot = 0;
+
+        for (int i = 0; i < 16; i++) {
+            stepActive[i] = true;
+            stepVal[i] = 0.5f;
+        }
+        currentStep = 0;
+        freeStepPhase = 0.0;
+        lastSyncStep = -1;
+        currentOutput = 0.5f;
+        smoothedOutput = 0.5f;
+        stepJustTriggered = false;
+    }
+
+    float getPerlinRateHz() const {
+        return 0.04f + std::pow(perlinSpeed, 2.0f) * 8.0f;
+    }
+
+    float getFreeStepsPerSec() const {
+        return 0.5f + std::pow(seqFreeRate, 1.8f) * 19.5f;
+    }
+
+    int getTotalScaleSteps() const {
+        if (seqScale == SCALE_FREE) return 24;
+        return SCALE_SIZES[seqScale] * seqRangeOct;
+    }
+
+    // Двигает выбранный шаг ровно на +-1 ступень выбранной гаммы
+    void nudgeStepDegree(int stepIdx, int dir) {
+        int total = std::max(1, getTotalScaleSteps());
+        int curIdx = (int)std::round(stepVal[stepIdx] * (float)total);
+        curIdx = std::clamp(curIdx + dir, 0, total);
+        stepVal[stepIdx] = (float)curIdx / (float)total;
+    }
+
+    void randomizeSeq() {
+        int total = std::max(1, getTotalScaleSteps());
+        for (int i = 0; i < 16; i++) {
+            stepActive[i] = ((rand() % 100) < 78);
+            int degIdx = rand() % (total + 1);
+            stepVal[i] = (float)degIdx / (float)total;
+        }
+        stepActive[0] = true;
+    }
+};
+
 struct ModPresetData {
     int mode;
     float perlinSpeed;
@@ -294,6 +392,8 @@ struct ModPresetData {
     int seqDivIdx;
     float seqFreeRate;
     int seqRangeOct;
+    int seqScale;
+    int seqRoot;
     bool stepActive[16];
     float stepVal[16];
 };
@@ -462,18 +562,18 @@ struct SynthChannel {
     float delayMix;
 
     // Страница 3 (вертикальные слайдеры)
-    float atk;      // Атака огибающей (2 мс .. 1500 мс)
-    float dec;      // Затухание огибающей (15 мс .. 2500 мс)
-    float envCut;   // Влияние огибающей на фильтр
-    float envPitch; // Ударный скачок питча
-    float glide;    // Плавность перехода (Portamento)
-    float pan;      // Панорама (0.0 = L50, 0.5 = C, 1.0 = R50)
+    float atk;
+    float dec;
+    float envCut;
+    float envPitch;
+    float glide;
+    float pan;
 
     bool active;
-    float gateEnv;   // Анти-щелчок огибающая канала
-    float trigEnv;   // Ударная / шаговая огибающая AD
+    float gateEnv;
+    float trigEnv;
     bool envAttackPhase;
-    int page;        // 0, 1 или 2
+    int page;
 
     ParamModulator freqMod;
     ParamModulator cutMod;
@@ -520,6 +620,7 @@ struct SynthChannel {
 
         freqMod.init(idx * 37.3);
         cutMod.init(idx * 81.7 + 19.1);
+        cutMod.seqScale = SCALE_FREE;
         freqMod.currentOutput = freq;
         freqMod.smoothedOutput = freq;
         cutMod.currentOutput = cutoff;
@@ -549,6 +650,8 @@ struct SynthChannel {
         d.seqDivIdx = m.seqDivIdx;
         d.seqFreeRate = m.seqFreeRate;
         d.seqRangeOct = m.seqRangeOct;
+        d.seqScale = m.seqScale;
+        d.seqRoot = m.seqRoot;
         for (int i = 0; i < 16; i++) {
             d.stepActive[i] = m.stepActive[i];
             d.stepVal[i] = m.stepVal[i];
@@ -566,6 +669,8 @@ struct SynthChannel {
         m.seqDivIdx = std::clamp(d.seqDivIdx, 0, 3);
         m.seqFreeRate = d.seqFreeRate;
         m.seqRangeOct = std::clamp(d.seqRangeOct, 1, 3);
+        m.seqScale = std::clamp(d.seqScale, 0, SCALE_COUNT - 1);
+        m.seqRoot = std::clamp(d.seqRoot, 0, 11);
         for (int i = 0; i < 16; i++) {
             m.stepActive[i] = d.stepActive[i];
             m.stepVal[i] = d.stepVal[i];
@@ -573,19 +678,21 @@ struct SynthChannel {
     }
 
     ChannelPresetData toPreset() const {
-        return { wave, freq, distType, distAmt, cutoff, vol,
-                 res, lfoRate, lfoDepth, delayTime, delayFb, delayMix,
-                 atk, dec, envCut, envPitch, glide, pan,
-                 active, packMod(freqMod), packMod(cutMod) };
+        return {
+            wave, freq, distType, distAmt, cutoff, vol,
+            res, lfoRate, lfoDepth, delayTime, delayFb, delayMix,
+            atk, dec, envCut, envPitch, glide, pan, active,
+            packMod(freqMod), packMod(cutMod)
+        };
     }
 
     void fromPreset(const ChannelPresetData& d) {
-        wave = d.wave; freq = d.freq; distType = d.distType; distAmt = d.distAmt;
-        cutoff = d.cutoff; vol = d.vol; res = d.res; lfoRate = d.lfoRate;
-        lfoDepth = d.lfoDepth; delayTime = d.delayTime; delayFb = d.delayFb;
-        delayMix = d.delayMix;
-        atk = d.atk; dec = d.dec; envCut = d.envCut; envPitch = d.envPitch;
-        glide = d.glide; pan = d.pan;
+        wave = d.wave; freq = d.freq; distType = d.distType;
+        distAmt = d.distAmt; cutoff = d.cutoff; vol = d.vol;
+        res = d.res; lfoRate = d.lfoRate; lfoDepth = d.lfoDepth;
+        delayTime = d.delayTime; delayFb = d.delayFb; delayMix = d.delayMix;
+        atk = d.atk; dec = d.dec; envCut = d.envCut;
+        envPitch = d.envPitch; glide = d.glide; pan = d.pan;
         active = d.active;
         unpackMod(freqMod, d.freqMod);
         unpackMod(cutMod, d.cutMod);
@@ -593,28 +700,20 @@ struct SynthChannel {
 
     void triggerEnvelope() {
         envAttackPhase = true;
-        if (atk <= 0.01f) {
-            trigEnv = 1.0f;
-            envAttackPhase = false;
-        }
     }
 
     int getWaveIndex() const {
-        int w = (int)(wave * WAVE_COUNT);
-        return std::min(w, WAVE_COUNT - 1);
+        int idx = (int)(wave * WAVE_COUNT);
+        return (idx >= WAVE_COUNT) ? WAVE_COUNT - 1 : (idx < 0 ? 0 : idx);
     }
 
     int getDistIndex() const {
-        int d = (int)(distType * DIST_COUNT);
-        return std::min(d, DIST_COUNT - 1);
-    }
-
-    float getFreqHzFromNorm(float normVal) const {
-        return 25.0f * std::pow(160.0f, std::clamp(normVal, 0.0f, 1.0f));
+        int idx = (int)(distType * DIST_COUNT);
+        return (idx >= DIST_COUNT) ? DIST_COUNT - 1 : (idx < 0 ? 0 : idx);
     }
 
     float getFreqHz() const {
-        return getFreqHzFromNorm(freqMod.mode == MOD_MANUAL ? freq : freqMod.smoothedOutput);
+        return 30.0f * std::pow(66.666f, freq);
     }
 
     float getLfoHz() const {
@@ -622,7 +721,7 @@ struct SynthChannel {
     }
 
     int getDelayMs() const {
-        return 20 + (int)(delayTime * 880.0f);
+        return 20 + (int)(delayTime * 980.0f);
     }
 
     int getAtkMs() const {
@@ -640,19 +739,21 @@ PresetSlot presets[NUM_PRESETS];
 CpuMonitor cpuMon;
 int currentPresetIdx = 0;
 
-// Настройки приложения (сохраняются в config.dat)
 struct AppConfig {
-    float masterVol = 0.75f;
-    bool proMode = true;
-    int themeIdx = 0;
-    int masterBpm = 120;
+    bool proMode       = true;
+    int themeIdx       = 0;
+    int masterBpm      = 120;
+    int scopeStyle     = 0; // 0 = LINES, 1 = DOTS
+    int scopeColorIdx  = 0; // 0 = THEME, 1..5 = custom
+    int outputGainMode = 0; // 0 = LOW (16 OHM), 1 = MED, 2 = HIGH
 };
 AppConfig appCfg;
 
 float scopeBuffer[SCREEN_W];
 int scopeWriteIdx = 0;
 
-std::atomic<float> masterVolume{0.75f};
+// Стартовая громкость при первом запуске — 25%
+std::atomic<float> masterVolume{0.25f};
 float startupFadeGain = 0.0f;
 const float MASTER_VOLUME_STEP = 0.05f;
 std::atomic<bool> audioLockFlag{false};
@@ -665,30 +766,37 @@ inline void unlockDSP() {
 }
 
 void saveConfig() {
-    appCfg.masterVol = masterVolume.load();
-    FILE* f = std::fopen("config.dat", "wb");
+    FILE* f = std::fopen("noisebrick.cfg", "wb");
     if (f) {
+        float mv = masterVolume.load();
+        std::fwrite(&mv, sizeof(float), 1, f);
         std::fwrite(&appCfg, sizeof(AppConfig), 1, f);
         std::fclose(f);
     }
 }
 
 void loadConfig() {
-    FILE* f = std::fopen("config.dat", "rb");
+    FILE* f = std::fopen("noisebrick.cfg", "rb");
     if (f) {
-        AppConfig tmp;
-        if (std::fread(&tmp, sizeof(AppConfig), 1, f) == 1) {
-            appCfg = tmp;
-            appCfg.themeIdx = std::clamp(appCfg.themeIdx, 0, 3);
-            appCfg.masterBpm = std::clamp(appCfg.masterBpm, 60, 240);
-            masterVolume.store(std::clamp(appCfg.masterVol, 0.0f, 1.0f));
+        float mv = 0.25f;
+        if (std::fread(&mv, sizeof(float), 1, f) == 1) {
+            masterVolume.store(std::clamp(mv, 0.0f, 1.0f));
+        }
+        AppConfig loadedCfg;
+        if (std::fread(&loadedCfg, sizeof(AppConfig), 1, f) == 1) {
+            loadedCfg.themeIdx       = std::clamp(loadedCfg.themeIdx, 0, 3);
+            loadedCfg.masterBpm      = std::clamp(loadedCfg.masterBpm, 60, 240);
+            loadedCfg.scopeStyle     = std::clamp(loadedCfg.scopeStyle, 0, 1);
+            loadedCfg.scopeColorIdx  = std::clamp(loadedCfg.scopeColorIdx, 0, 5);
+            loadedCfg.outputGainMode = std::clamp(loadedCfg.outputGainMode, 0, 2);
+            appCfg = loadedCfg;
         }
         std::fclose(f);
     }
 }
 
 void savePresetsToFile() {
-    FILE* f = std::fopen("presets.dat", "wb");
+    FILE* f = std::fopen("noisebrick_presets.dat", "wb");
     if (f) {
         std::fwrite(presets, sizeof(PresetSlot), NUM_PRESETS, f);
         std::fclose(f);
@@ -697,58 +805,64 @@ void savePresetsToFile() {
 
 void loadPresetsFromFile() {
     std::memset(presets, 0, sizeof(presets));
-    FILE* f = std::fopen("presets.dat", "rb");
+    FILE* f = std::fopen("noisebrick_presets.dat", "rb");
     if (f) {
-        std::fread(presets, sizeof(PresetSlot), NUM_PRESETS, f);
+        if (std::fread(presets, sizeof(PresetSlot), NUM_PRESETS, f) != NUM_PRESETS) {
+            // частичное чтение допустимо
+        }
         std::fclose(f);
     }
 }
 
-// Обновление модулятора (MANUAL / PERLIN / SEQ) на один аудиосемпл
 void stepModulator(ParamModulator& m, float baseVal, float glideAmt, bool allowSeq, int bpm, double masterBeatPhase) {
-    // 1. Всегда двигаем Перлин (чтобы график в окне оставался живым)
-    double pStep = (double)m.getPerlinRateHz() / (double)SAMPLE_RATE;
-    m.perlinPos += pStep;
-
-    // 2. Двигаем фазу секвенсора
-    const double divMults[4] = { 1.0, 2.0, 4.0, 8.0 }; // 1/4, 1/8, 1/16, 1/32 на один удар (beat)
-    int prevStep = m.currentStep;
-    if (m.seqSync) {
-        double scaledPhase = masterBeatPhase * divMults[m.seqDivIdx];
-        m.currentStep = ((int)std::floor(scaledPhase)) % m.seqLen;
-    } else {
-        m.seqPhase += (double)m.getFreeStepsPerSec() / (double)SAMPLE_RATE;
-        if (m.seqPhase >= (double)m.seqLen) m.seqPhase -= (double)m.seqLen;
-        m.currentStep = ((int)std::floor(m.seqPhase)) % m.seqLen;
-    }
-
     m.stepJustTriggered = false;
-    if (m.currentStep != prevStep && m.stepActive[m.currentStep]) {
-        m.stepJustTriggered = true;
-    }
 
-    if (!allowSeq || m.mode == MOD_MANUAL) {
+    if (m.mode == MOD_MANUAL) {
         m.currentOutput = baseVal;
         m.smoothedOutput = baseVal;
-        m.stepGate = true;
         return;
     }
 
     if (m.mode == MOD_PERLIN) {
-        float pMod = evalPerlinMod(m.perlinPos, m.perlinScale, m.perlinContrast);
-        m.currentOutput = std::clamp(baseVal + pMod * 0.5f, 0.0f, 1.0f);
+        m.perlinPos += (double)m.getPerlinRateHz() / (double)SAMPLE_RATE;
+        float offset = evalPerlinMod(m.perlinPos, m.perlinScale, m.perlinContrast) * 0.45f;
+        m.currentOutput = std::clamp(baseVal + offset, 0.0f, 1.0f);
         m.smoothedOutput = m.currentOutput;
-        m.stepGate = true;
-    } else if (m.mode == MOD_SEQ) {
-        int st = m.currentStep;
-        m.stepGate = m.stepActive[st];
-        if (m.stepGate) {
-            // Диапазон 1, 2 или 3 октавы от базового значения (1 октава ≈ 0.136 на логарифмической шкале 160x)
-            float span = 0.136f * (float)m.seqRangeOct;
-            float target = std::clamp(baseVal + m.stepVal[st] * span, 0.0f, 1.0f);
-            m.currentOutput = target;
+        return;
+    }
+
+    if (m.mode == MOD_SEQ && allowSeq) {
+        bool stepAdvanced = false;
+        int nextStep = m.currentStep;
+
+        if (m.seqSync) {
+            const double stepsPerBeat[4] = { 1.0, 2.0, 4.0, 8.0 };
+            double totalSteps = masterBeatPhase * stepsPerBeat[m.seqDivIdx];
+            int syncStepIdx = (int)std::floor(totalSteps) % m.seqLen;
+            if (syncStepIdx != m.lastSyncStep) {
+                m.lastSyncStep = syncStepIdx;
+                nextStep = syncStepIdx;
+                stepAdvanced = true;
+            }
+        } else {
+            m.freeStepPhase += (double)m.getFreeStepsPerSec() / (double)SAMPLE_RATE;
+            if (m.freeStepPhase >= 1.0) {
+                m.freeStepPhase -= 1.0;
+                nextStep = (m.currentStep + 1) % m.seqLen;
+                stepAdvanced = true;
+            }
         }
-        // Плавность перехода (Glide / Portamento)
+
+        m.currentStep = nextStep;
+        if (stepAdvanced && m.stepActive[m.currentStep]) {
+            m.stepJustTriggered = true;
+        }
+
+        if (m.stepActive[m.currentStep]) {
+            float stVal = m.stepVal[m.currentStep];
+            m.currentOutput = quantizeStepToFreqNorm(stVal, baseVal, m.seqRangeOct, m.seqScale, m.seqRoot, nullptr);
+        }
+
         if (glideAmt <= 0.01f) {
             m.smoothedOutput = m.currentOutput;
         } else {
@@ -758,223 +872,220 @@ void stepModulator(ParamModulator& m, float baseVal, float glideAmt, bool allowS
     }
 }
 
-double masterBeatPhase = 0.0;
+float processChannel(SynthChannel& ch, float prevChOut, bool proMode, int bpm, double masterBeatPhase) {
+    float targetGate = ch.active ? 1.0f : 0.0f;
+    ch.gateEnv += (targetGate - ch.gateEnv) * 0.0025f;
 
-float processChannel(SynthChannel& ch, float prevChOut, bool proMode, int bpm) {
-    // 1. Анти-щелчок огибающая канала (18 мс)
-    const float gateStep = 1.0f / (SAMPLE_RATE * 0.018f);
-    if (ch.active && ch.gateEnv < 1.0f) {
-        ch.gateEnv = std::min(1.0f, ch.gateEnv + gateStep);
-    } else if (!ch.active && ch.gateEnv > 0.0f) {
-        ch.gateEnv = std::max(0.0f, ch.gateEnv - gateStep);
-    }
-
-    // 2. Обновляем модуляторы (FREQ и CUT)
     stepModulator(ch.freqMod, ch.freq, ch.glide, proMode, bpm, masterBeatPhase);
     stepModulator(ch.cutMod, ch.cutoff, ch.glide, proMode, bpm, masterBeatPhase);
 
-    // Если секвенсор на частоте или фильтре запустил активный шаг — дёргаем AD-огибающую
     if (ch.active && (ch.freqMod.stepJustTriggered || ch.cutMod.stepJustTriggered)) {
         ch.triggerEnvelope();
     }
 
+    float effFreqNorm = proMode ? ch.freqMod.smoothedOutput : ch.freq;
+    float effCutNorm  = proMode ? ch.cutMod.smoothedOutput  : ch.cutoff;
 
-    // 3. Расчёт AD-огибающей (Attack / Decay)
-    if (ch.envAttackPhase) {
-        float atkSamples = (ch.getAtkMs() * SAMPLE_RATE) / 1000.0f;
-        ch.trigEnv += 1.0f / std::max(1.0f, atkSamples);
-        if (ch.trigEnv >= 1.0f) {
-            ch.trigEnv = 1.0f;
-            ch.envAttackPhase = false;
-        }
-    } else if (ch.trigEnv > 0.0f) {
-        float decSamples = (ch.getDecMs() * SAMPLE_RATE) / 1000.0f;
-        ch.trigEnv -= 1.0f / std::max(1.0f, decSamples);
-        if (ch.trigEnv < 0.0f) ch.trigEnv = 0.0f;
-    }
+    bool seqDriving = (proMode && (ch.freqMod.mode == MOD_SEQ || ch.cutMod.mode == MOD_SEQ));
 
-    // Определяем итоговую громкость канала:
-    // Если включён секвенсор (и не включён постоянный Drone), канал звучит по шагам и AD-огибающей
-    bool seqDriving = proMode && (ch.freqMod.mode == MOD_SEQ || ch.cutMod.mode == MOD_SEQ);
-    float env = 0.0f;
     if (seqDriving && ch.active) {
-        bool stepOn = (ch.freqMod.mode == MOD_SEQ ? ch.freqMod.stepGate : true) &&
-                      (ch.cutMod.mode == MOD_SEQ ? ch.cutMod.stepGate : true);
-        env = stepOn ? ch.trigEnv : 0.0f;
-    } else if (seqDriving && ch.active) {
-        bool stepOn = (ch.freqMod.mode == MOD_SEQ ? ch.freqMod.stepGate : true) &&
-                      (ch.cutMod.mode == MOD_SEQ ? ch.cutMod.stepGate : true);
-        env = ch.gateEnv * (stepOn ? (0.35f + 0.65f * ch.trigEnv) : 0.0f);
+        if (ch.envAttackPhase) {
+            float atkSamples = (ch.getAtkMs() / 1000.0f) * SAMPLE_RATE;
+            ch.trigEnv += 1.0f / std::max(1.0f, atkSamples);
+            if (ch.trigEnv >= 1.0f) {
+                ch.trigEnv = 1.0f;
+                ch.envAttackPhase = false;
+            }
+        } else {
+            float decSamples = (ch.getDecMs() / 1000.0f) * SAMPLE_RATE;
+            ch.trigEnv -= ch.trigEnv / std::max(1.0f, decSamples * 0.35f);
+            if (ch.trigEnv < 0.0001f) ch.trigEnv = 0.0f;
+        }
     } else {
-        env = std::max(ch.gateEnv, ch.trigEnv);
+        if (ch.envAttackPhase) {
+            float atkSamples = (ch.getAtkMs() / 1000.0f) * SAMPLE_RATE;
+            ch.trigEnv += 1.0f / std::max(1.0f, atkSamples);
+            if (ch.trigEnv >= 1.0f) {
+                ch.trigEnv = 1.0f;
+                ch.envAttackPhase = false;
+            }
+        } else if (ch.trigEnv > 0.0001f) {
+            float decSamples = (ch.getDecMs() / 1000.0f) * SAMPLE_RATE;
+            ch.trigEnv -= ch.trigEnv / std::max(1.0f, decSamples * 0.35f);
+        }
     }
 
-    // 4. LFO генератор
+    float envGain = seqDriving ? ch.trigEnv : (1.0f + ch.trigEnv * 0.45f);
+    if (ch.gateEnv < 0.0001f && ch.delayMix < 0.01f && ch.trigEnv < 0.0001f) {
+        return 0.0f;
+    }
+
     float lfoHz = ch.getLfoHz();
     ch.lfoPhase += lfoHz / SAMPLE_RATE;
     if (ch.lfoPhase >= 1.0) ch.lfoPhase -= 1.0;
     float lfoVal = std::sin(ch.lfoPhase * 2.0 * M_PI);
 
-    float drySig = 0.0f;
-    if (env > 0.0001f && ch.vol > 0.001f) {
-        float effFreq = (proMode && ch.freqMod.mode != MOD_MANUAL) ? ch.freqMod.smoothedOutput : ch.freq;
-        float pitchEnvBoost = proMode ? (ch.trigEnv * ch.envPitch * 0.45f) : 0.0f;
-        float pitchMod = 1.0f + lfoVal * ch.lfoDepth * 0.25f;
-        float hz = ch.getFreqHzFromNorm(effFreq + pitchEnvBoost) * pitchMod;
+    float pitchMult = 1.0f + (proMode ? (ch.envPitch * ch.trigEnv * 2.5f) : 0.0f);
+    float baseFreq = (30.0f * std::pow(66.666f, effFreqNorm)) * pitchMult;
+    float osc = 0.0f;
+    int wType = ch.getWaveIndex();
 
-        double inc = hz / SAMPLE_RATE;
-        ch.phase += inc;
+    if (wType < 5) {
+        double dt = baseFreq / SAMPLE_RATE;
+        ch.phase += dt;
         if (ch.phase >= 1.0) ch.phase -= 1.0;
 
-        float osc = 0.0f;
-        int wIdx = ch.getWaveIndex();
+        float p = (float)ch.phase;
+        switch (wType) {
+            case 0: osc = std::sin(p * 2.0f * (float)M_PI); break;
+            case 1: osc = 4.0f * std::abs(p - 0.5f) - 1.0f; break;
+            case 2: osc = 2.0f * p - 1.0f; break;
+            case 3: osc = (p < 0.5f) ? 1.0f : -1.0f; break;
+            case 4: {
+                float pw = 0.5f + lfoVal * ch.lfoDepth * 0.42f;
+                osc = (p < pw) ? 1.0f : -1.0f;
+                break;
+            }
+        }
+    } else if (wType == 5) {
+        osc = ((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f;
+    } else if (wType == 6) {
         float white = ((float)rand() / (float)RAND_MAX) * 2.0f - 1.0f;
-
-        switch (wIdx) {
-            case WAVE_SIN:
-                osc = std::sin(ch.phase * 2.0 * M_PI);
-                break;
-            case WAVE_SAW:
-                osc = (float)(ch.phase * 2.0 - 1.0);
-                break;
-            case WAVE_SQR:
-                osc = (ch.phase < 0.5) ? 1.0f : -1.0f;
-                break;
-            case WAVE_WHT:
-                osc = white;
-                break;
-            case WAVE_PNK:
-                ch.pinkB0 = 0.99765f * ch.pinkB0 + white * 0.0990460f;
-                ch.pinkB1 = 0.96300f * ch.pinkB1 + white * 0.2965164f;
-                ch.pinkB2 = 0.57000f * ch.pinkB2 + white * 1.0526913f;
-                osc = (ch.pinkB0 + ch.pinkB1 + ch.pinkB2 + white * 0.1848f) * 0.25f;
-                break;
-            case WAVE_MTL: {
-                const double ratios[6] = {1.0, 1.483, 1.932, 2.546, 2.630, 3.897};
-                float sum = 0.0f;
-                for (int i = 0; i < 6; i++) {
-                    ch.metalPhases[i] += inc * ratios[i];
-                    if (ch.metalPhases[i] >= 1.0) ch.metalPhases[i] -= 1.0;
-                    sum += (ch.metalPhases[i] < 0.5) ? 1.0f : -1.0f;
-                }
-                osc = sum / 6.0f;
-                break;
-            }
+        ch.pinkB0 = 0.99765f * ch.pinkB0 + white * 0.0990460f;
+        ch.pinkB1 = 0.96300f * ch.pinkB1 + white * 0.2965164f;
+        ch.pinkB2 = 0.57000f * ch.pinkB2 + white * 1.0526913f;
+        osc = (ch.pinkB0 + ch.pinkB1 + ch.pinkB2 + white * 0.1848f) * 0.22f;
+    } else {
+        const float ratios[6] = { 1.0f, 1.483f, 1.932f, 2.546f, 3.112f, 4.217f };
+        float sum = 0.0f;
+        for (int i = 0; i < 6; i++) {
+            ch.metalPhases[i] += (baseFreq * ratios[i]) / SAMPLE_RATE;
+            if (ch.metalPhases[i] >= 1.0) ch.metalPhases[i] -= 1.0;
+            sum += (ch.metalPhases[i] < 0.5) ? 1.0f : -1.0f;
         }
-
-        int dIdx = ch.getDistIndex();
-        float amt = ch.distAmt;
-        float sig = osc;
-
-        switch (dIdx) {
-            case DIST_DRV: {
-                float drive = 1.0f + amt * 18.0f;
-                sig = std::tanh(sig * drive);
-                break;
-            }
-            case DIST_BIT: {
-                int downsample = 1 + (int)(amt * 38.0f);
-                if (++ch.holdCounter >= downsample) {
-                    ch.holdCounter = 0;
-                    float levels = std::pow(2.0f, 1.5f + (1.0f - amt) * 6.5f);
-                    ch.holdSample = std::round(sig * levels) / levels;
-                }
-                sig = ch.holdSample;
-                break;
-            }
-            case DIST_FLD: {
-                float gain = 1.0f + amt * 6.0f;
-                sig = std::sin(sig * gain * M_PI * 0.5f);
-                break;
-            }
-            case DIST_RNG: {
-                float mod = sig * prevChOut * 2.5f;
-                sig = sig * (1.0f - amt) + mod * amt;
-                break;
-            }
-        }
-
-        float baseCut = (proMode && ch.cutMod.mode != MOD_MANUAL) ? ch.cutMod.smoothedOutput : ch.cutoff;
-        float cutEnvAmt = proMode ? (ch.trigEnv * ch.envCut * 0.55f) : (ch.trigEnv * 0.25f);
-        float cutNorm = std::clamp(baseCut + lfoVal * ch.lfoDepth * 0.45f + cutEnvAmt, 0.03f, 0.96f);
-
-        float f = 2.0f * std::sin(M_PI * cutNorm * 0.24f);
-        float q = 1.0f - ch.res * 0.92f;
-
-        ch.svfLow += f * ch.svfBand;
-        float high = sig - ch.svfLow - q * ch.svfBand;
-        ch.svfBand += f * high;
-        ch.svfLow = std::tanh(ch.svfLow);
-        ch.svfBand = std::tanh(ch.svfBand);
-
-        drySig = ch.svfLow * ch.vol * env;
+        osc = sum / 6.0f;
     }
 
-    int delaySamples = (ch.getDelayMs() * SAMPLE_RATE) / 1000;
+    int dType = ch.getDistIndex();
+    float amt = ch.distAmt;
+    float driven = osc;
+
+    if (amt > 0.01f) {
+        switch (dType) {
+            case 0: driven = std::tanh(osc * (1.0f + amt * 9.0f)); break;
+            case 1: driven = std::clamp(osc * (1.0f + amt * 14.0f), -1.0f, 1.0f); break;
+            case 2: {
+                float foldGain = 1.0f + amt * 6.0f;
+                driven = std::sin(osc * foldGain * (float)M_PI * 0.5f);
+                break;
+            }
+            case 3: {
+                float levels = 2.0f + (1.0f - amt) * 30.0f;
+                driven = std::round(osc * levels) / levels;
+                break;
+            }
+            case 4: {
+                int holdSamples = 1 + (int)(amt * amt * 55.0f);
+                if (++ch.holdCounter >= holdSamples) {
+                    ch.holdCounter = 0;
+                    ch.holdSample = osc;
+                }
+                driven = ch.holdSample;
+                break;
+            }
+            case 5: {
+                float ring = osc * prevChOut * 2.5f;
+                driven = osc * (1.0f - amt) + ring * amt;
+                break;
+            }
+        }
+    }
+
+    float envCutBoost = proMode ? (ch.envCut * ch.trigEnv * 0.65f) : 0.0f;
+    float modCut = std::clamp(effCutNorm + envCutBoost + lfoVal * ch.lfoDepth * 0.45f, 0.02f, 0.99f);
+    float cutHz = 60.0f * std::pow(180.0f, modCut);
+    float f = 2.0f * std::sin((float)M_PI * std::min(cutHz, SAMPLE_RATE * 0.42f) / SAMPLE_RATE);
+    float q = std::max(0.12f, 1.0f - ch.res * 0.90f);
+
+    ch.svfLow += f * ch.svfBand;
+    float svfHigh = driven - ch.svfLow - q * ch.svfBand;
+    ch.svfBand += f * svfHigh;
+    float filtered = std::clamp(ch.svfLow, -2.0f, 2.0f);
+
+    float voiceSignal = filtered * ch.vol * ch.gateEnv * envGain;
+
+    int delaySamples = (int)((ch.getDelayMs() / 1000.0f) * SAMPLE_RATE);
     delaySamples = std::clamp(delaySamples, 1, MAX_DELAY_SAMPLES - 1);
-    int readIdx = (ch.delayWriteIdx - delaySamples + MAX_DELAY_SAMPLES) % MAX_DELAY_SAMPLES;
+
+    int readIdx = ch.delayWriteIdx - delaySamples;
+    if (readIdx < 0) readIdx += MAX_DELAY_SAMPLES;
+
     float delayed = ch.delayBuf[readIdx];
+    float fbSignal = std::tanh(voiceSignal + delayed * (ch.delayFb * 0.88f));
+    ch.delayBuf[ch.delayWriteIdx] = fbSignal;
 
-    float fb = ch.delayFb * 0.88f;
-    ch.delayBuf[ch.delayWriteIdx] = std::tanh(drySig + delayed * fb);
-    ch.delayWriteIdx = (ch.delayWriteIdx + 1) % MAX_DELAY_SAMPLES;
+    ch.delayWriteIdx++;
+    if (ch.delayWriteIdx >= MAX_DELAY_SAMPLES) ch.delayWriteIdx = 0;
 
-    float outSig = drySig + delayed * ch.delayMix;
-    ch.lastOut = outSig;
-    return outSig;
+    float out = voiceSignal * (1.0f - ch.delayMix * 0.4f) + delayed * ch.delayMix;
+    ch.lastOut = out;
+    return out;
 }
 
-void renderAudioBuffer(Sint16* out, int frames) {
-    float mv = masterVolume.load(std::memory_order_relaxed);
+double globalBeatPhase = 0.0;
+
+void renderAudioBuffer(Sint16* outStereo, int frames) {
     lockDSP();
+    float targetMasterVol = masterVolume.load() * GAIN_MODE_MULTS[appCfg.outputGainMode];
     bool pro = appCfg.proMode;
     int bpm = appCfg.masterBpm;
-    double beatInc = ((double)bpm / 60.0) / (double)SAMPLE_RATE;
+    double beatsPerSample = (double)bpm / (60.0 * (double)SAMPLE_RATE);
 
     for (int i = 0; i < frames; i++) {
+        globalBeatPhase += beatsPerSample;
+
+        float c0 = processChannel(channels[0], channels[2].lastOut, pro, bpm, globalBeatPhase);
+        float c1 = processChannel(channels[1], c0, pro, bpm, globalBeatPhase);
+        float c2 = processChannel(channels[2], c1, pro, bpm, globalBeatPhase);
+
+        float chVals[3] = { c0, c1, c2 };
+        float mixL = 0.0f;
+        float mixR = 0.0f;
+
+        for (int c = 0; c < 3; c++) {
+            float p = pro ? channels[c].pan : 0.5f;
+            float angle = p * (float)(M_PI * 0.5);
+            mixL += chVals[c] * std::cos(angle);
+            mixR += chVals[c] * std::sin(angle);
+        }
+
+        float revL = mixL;
+        float revR = mixR;
+        masterReverb.process(mixL, mixR, revL, revR);
+
         if (startupFadeGain < 1.0f) {
-            startupFadeGain += 1.0f / (SAMPLE_RATE * 1.5f);
+            startupFadeGain += 1.0f / (SAMPLE_RATE * 0.05f);
             if (startupFadeGain > 1.0f) startupFadeGain = 1.0f;
         }
 
-        masterBeatPhase += beatInc;
+        float gain = targetMasterVol * startupFadeGain * 0.65f;
+        float outL = std::tanh(revL * gain);
+        float outR = std::tanh(revR * gain);
 
-        float c0 = processChannel(channels[0], channels[2].lastOut, pro, bpm);
-        float c1 = processChannel(channels[1], c0, pro, bpm);
-        float c2 = processChannel(channels[2], c1, pro, bpm);
+        outStereo[i * 2]     = (Sint16)(outL * 32000.0f);
+        outStereo[i * 2 + 1] = (Sint16)(outR * 32000.0f);
 
-        // Стерео-панорамирование каналов (PAN с 3-й страницы)
-        float mixL = 0.0f, mixR = 0.0f;
-        float sigs[3] = { c0, c1, c2 };
-        for (int k = 0; k < 3; k++) {
-            float p = pro ? channels[k].pan : 0.5f;
-            float gainL = std::cos(p * M_PI * 0.5f);
-            float gainR = std::sin(p * M_PI * 0.5f);
-            mixL += sigs[k] * gainL;
-            mixR += sigs[k] * gainR;
-        }
-
-        float revL, revR;
-        masterReverb.process(mixL * 0.85f, mixR * 0.85f, revL, revR);
-
-        float finalL = std::tanh(revL);
-        float finalR = std::tanh(revR);
-
-        out[i * 2]     = (Sint16)(finalL * mv * startupFadeGain * 30000.0f);
-        out[i * 2 + 1] = (Sint16)(finalR * mv * startupFadeGain * 30000.0f);
-
-        if (i % 4 == 0) {
-            scopeBuffer[scopeWriteIdx] = ((finalL + finalR) * 0.5f) * startupFadeGain;
+        if (i % 6 == 0) {
+            scopeBuffer[scopeWriteIdx] = (outL + outR) * 0.5f;
             scopeWriteIdx = (scopeWriteIdx + 1) % SCREEN_W;
         }
     }
     unlockDSP();
 }
 
-// --- Графические примитивы ---
-
+// --- Примитивы 2D графики ---
 inline void putPixel(SDL_Surface* s, int x, int y, Uint32 col) {
-    if (x < 0 || x >= s->w || y < 0 || y >= s->h) return;
+    if ((unsigned)x >= (unsigned)s->w || (unsigned)y >= (unsigned)s->h) return;
     Uint32* pixels = (Uint32*)s->pixels;
     pixels[y * (s->pitch / 4) + x] = col;
 }
@@ -1000,8 +1111,8 @@ void drawRectOutline(SDL_Surface* s, int x, int y, int w, int h, Uint32 col) {
 }
 
 void drawFillRect(SDL_Surface* s, int x, int y, int w, int h, Uint32 col) {
-    SDL_Rect r = {(Sint16)x, (Sint16)y, (Uint16)w, (Uint16)h};
-    SDL_FillRect(s, &r, col);
+    for (int j = y; j < y + h; j++)
+        for (int i = x; i < x + w; i++) putPixel(s, i, j, col);
 }
 
 void drawCircle(SDL_Surface* s, int cx, int cy, int r, Uint32 col) {
@@ -1011,158 +1122,122 @@ void drawCircle(SDL_Surface* s, int cx, int cy, int r, Uint32 col) {
         putPixel(s, cx - y, cy + x, col); putPixel(s, cx - x, cy + y, col);
         putPixel(s, cx - x, cy - y, col); putPixel(s, cx - y, cy - x, col);
         putPixel(s, cx + y, cy - x, col); putPixel(s, cx + x, cy - y, col);
-        y++;
-        if (err <= 0) { err += 2 * y + 1; }
-        if (err > 0) { x--; err -= 2 * x + 1; }
+        y += 1; err += 1 + 2 * y;
+        if (2 * (err - x) + 1 > 0) { x -= 1; err += 1 - 2 * x; }
     }
 }
 
 void drawArc(SDL_Surface* s, int cx, int cy, int r, float startDeg, float endDeg, Uint32 col, int thickness = 2) {
-    float step = 1.5f;
-    for (int t = 0; t < thickness; t++) {
-        int rad = r - t;
-        int prevX = -1, prevY = -1;
-        for (float a = startDeg; a <= endDeg; a += step) {
-            float radA = (a - 90.0f) * M_PI / 180.0f;
-            int px = cx + (int)(std::cos(radA) * rad);
-            int py = cy + (int)(std::sin(radA) * rad);
-            if (prevX != -1) drawLine(s, prevX, prevY, px, py, col);
-            prevX = px; prevY = py;
+    float step = 2.0f;
+    for (float deg = startDeg; deg <= endDeg; deg += step) {
+        float rad = deg * (float)M_PI / 180.0f;
+        for (int t = 0; t < thickness; t++) {
+            int px = cx + (int)(std::cos(rad) * (r - t));
+            int py = cy + (int)(std::sin(rad) * (r - t));
+            putPixel(s, px, py, col);
         }
     }
 }
 
 void drawChar(SDL_Surface* s, int x, int y, char c, Uint32 col, int scale = 1) {
     if (c >= 'a' && c <= 'z') c -= 32;
-    if (c < 32 || c > 95) c = '?';
-    const uint8_t* glyph = FONT5X7[c - 32];
-    for (int colIdx = 0; colIdx < 5; colIdx++) {
-        uint8_t line = glyph[colIdx];
-        for (int rowIdx = 0; rowIdx < 7; rowIdx++) {
-            if (line & (1 << rowIdx)) {
-                drawFillRect(s, x + colIdx * scale, y + rowIdx * scale, scale, scale, col);
+    const uint8_t* cols = nullptr;
+    for (const auto& g : FONT_5X7) {
+        if (g.c == c) { cols = g.cols; break; }
+    }
+    if (!cols) return;
+    for (int i = 0; i < 5; i++) {
+        for (int j = 0; j < 7; j++) {
+            if (cols[i] & (1 << j)) {
+                drawFillRect(s, x + i * scale, y + j * scale, scale, scale, col);
             }
         }
     }
 }
 
 void drawTextLeft(SDL_Surface* s, int x, int y, const char* str, Uint32 col, int scale = 1) {
-    int len = std::strlen(str);
+    int len = (int)std::strlen(str);
     for (int i = 0; i < len; i++) {
-        drawChar(s, x + i * 6 * scale, y, str[i], col, scale);
+        drawChar(s, x + i * (6 * scale), y, str[i], col, scale);
     }
 }
 
 void drawTextCentered(SDL_Surface* s, int cx, int y, const char* str, Uint32 col, int scale = 1) {
-    int len = std::strlen(str);
+    int len = (int)std::strlen(str);
     int totalW = len * (6 * scale) - scale;
     int startX = cx - totalW / 2;
     for (int i = 0; i < len; i++) {
-        drawChar(s, startX + i * 6 * scale, y, str[i], col, scale);
+        drawChar(s, startX + i * (6 * scale), y, str[i], col, scale);
     }
 }
 
-// Векторный энкодер (Страницы 1 и 2)
-void drawKnob(SDL_Surface* s, int cx, int cy, float val, const char* label, const char* valText,
+void drawKnob(SDL_Surface* s, int cx, int cy, float normVal, const char* label, const char* valText,
               Uint32 accentCol, Uint32 bgArcCol, Uint32 textCol, bool selected, bool channelActive) {
-    Uint32 activeCol = channelActive ? accentCol : 0xFF555966;
-    Uint32 lblCol = selected ? 0xFFFFFFFF : (channelActive ? 0xFF9EA4B3 : 0xFF555966);
+    int radius = 21;
+    Uint32 activeCol = channelActive ? accentCol : 0xFF4A505E;
 
     if (selected) {
-        drawRectOutline(s, cx - 44, cy - 36, 88, 78, activeCol);
-        drawFillRect(s, cx - 44, cy - 36, 88, 12, activeCol);
-        lblCol = 0xFF111215;
+        drawRectOutline(s, cx - 37, cy - 34, 74, 75, 0xFFFFFFFF);
     }
 
-    drawTextCentered(s, cx, cy - 33, label, lblCol, 1);
-    drawArc(s, cx, cy, 21, -135.0f, 135.0f, bgArcCol, 2);
-
-    float endAngle = -135.0f + val * 270.0f;
-    if (val > 0.01f) {
-        drawArc(s, cx, cy, 21, -135.0f, endAngle, activeCol, 3);
+    drawArc(s, cx, cy, radius, 135.0f, 405.0f, bgArcCol, 3);
+    float valAngle = 135.0f + normVal * 270.0f;
+    if (normVal > 0.01f) {
+        drawArc(s, cx, cy, radius, 135.0f, valAngle, activeCol, 3);
     }
 
-    drawCircle(s, cx, cy, 15, selected ? 0xFF282C37 : 0xFF1A1C23);
-    drawCircle(s, cx, cy, 14, 0xFF2E323E);
+    drawCircle(s, cx, cy, radius - 5, 0xFF1F222A);
 
-    float radA = (endAngle - 90.0f) * M_PI / 180.0f;
-    int x0 = cx + (int)(std::cos(radA) * 5);
-    int y0 = cy + (int)(std::sin(radA) * 5);
-    int x1 = cx + (int)(std::cos(radA) * 14);
-    int y1 = cy + (int)(std::sin(radA) * 14);
-    drawLine(s, x0, y0, x1, y1, selected ? 0xFFFFFFFF : activeCol);
+    float rad = valAngle * (float)M_PI / 180.0f;
+    int x1 = cx + (int)(std::cos(rad) * 5);
+    int y1 = cy + (int)(std::sin(rad) * 5);
+    int x2 = cx + (int)(std::cos(rad) * (radius - 6));
+    int y2 = cy + (int)(std::sin(rad) * (radius - 6));
+    drawLine(s, x1, y1, x2, y2, selected ? 0xFFFFFFFF : activeCol);
 
+    drawTextCentered(s, cx, cy - 31, label, selected ? 0xFFFFFFFF : 0xFF9AA0AE, 1);
     drawTextCentered(s, cx, cy + 26, valText, selected ? 0xFFFFFFFF : textCol, 1);
 }
 
-// Вертикальный фейдер в стиле OP-1 / GrainBrick (Страница 3)
-void drawVSlider(SDL_Surface* s, int cx, int cy, float val, const char* label, const char* valText,
+void drawVSlider(SDL_Surface* s, int cx, int cy, float normVal, const char* label, const char* valText,
                  Uint32 accentCol, Uint32 trackCol, Uint32 textCol, bool selected, bool channelActive) {
-    Uint32 activeCol = channelActive ? accentCol : 0xFF555966;
-    Uint32 lblCol = selected ? 0xFFFFFFFF : (channelActive ? 0xFF9EA4B3 : 0xFF555966);
+    Uint32 activeCol = channelActive ? accentCol : 0xFF4A505E;
+    int trackH = 74;
+    int trackTop = cy - 36;
+    int trackBot = trackTop + trackH;
 
     if (selected) {
-        drawRectOutline(s, cx - 28, cy - 52, 56, 114, activeCol);
-        drawFillRect(s, cx - 28, cy - 52, 56, 12, activeCol);
-        lblCol = 0xFF111215;
+        drawRectOutline(s, cx - 28, cy - 52, 56, 108, 0xFFFFFFFF);
     }
 
-    drawTextCentered(s, cx, cy - 49, label, lblCol, 1);
+    drawTextCentered(s, cx, cy - 48, label, selected ? 0xFFFFFFFF : 0xFF9AA0AE, 1);
 
-    int trackTop = cy - 32;
-    int trackH = 74;
-    int trackW = 6;
-
-    // Шахта слайдера
-    drawFillRect(s, cx - trackW / 2, trackTop, trackW, trackH, 0xFF0D0F13);
-    drawRectOutline(s, cx - trackW / 2, trackTop, trackW, trackH, trackCol);
-
-    // Боковые риски шкалы
-    for (int t = 0; t <= 4; t++) {
-        int ty = trackTop + (t * trackH) / 4;
-        drawLine(s, cx - 9, ty, cx - 5, ty, 0xFF3E4452);
-        drawLine(s, cx + 5, ty, cx + 9, ty, 0xFF3E4452);
-    }
-
-    // Заполненная часть снизу вверх
-    int fillH = (int)(val * (trackH - 2));
+    drawFillRect(s, cx - 2, trackTop, 4, trackH, trackCol);
+    int fillH = (int)(normVal * (float)trackH);
     if (fillH > 0) {
-        drawFillRect(s, cx - trackW / 2 + 1, trackTop + trackH - 1 - fillH, trackW - 2, fillH, activeCol);
+        drawFillRect(s, cx - 2, trackBot - fillH, 4, fillH, activeCol);
     }
 
-    // Каретка фейдера
-    int handleY = trackTop + trackH - 4 - (int)(val * (trackH - 8));
-    drawFillRect(s, cx - 10, handleY - 3, 20, 7, selected ? 0xFFFFFFFF : 0xFF282C37);
-    drawRectOutline(s, cx - 10, handleY - 3, 20, 7, selected ? activeCol : 0xFF6B7280);
-    drawLine(s, cx - 7, handleY, cx + 7, handleY, selected ? 0xFF111215 : activeCol);
+    int thumbY = trackBot - fillH;
+    drawFillRect(s, cx - 10, thumbY - 4, 20, 8, selected ? 0xFFFFFFFF : activeCol);
+    drawRectOutline(s, cx - 10, thumbY - 4, 20, 8, 0xFF111215);
 
-    drawTextCentered(s, cx, cy + 48, valText, selected ? 0xFFFFFFFF : textCol, 1);
+    drawTextCentered(s, cx, trackBot + 8, valText, selected ? 0xFFFFFFFF : textCol, 1);
 }
 
 void drawTopButton(SDL_Surface* s, int x, int y, int w, int h, const char* title, Uint32 ledColor, bool focused, int flashFrames, bool activeState = false) {
-    Uint32 fillCol = 0xFF1A1D24;
-    Uint32 borderCol = focused ? 0xFFFFFFFF : (activeState ? ledColor : 0xFF3A3F4D);
-    Uint32 txtCol = focused ? 0xFFFFFFFF : 0xFFB8BECA;
+    Uint32 bg = (flashFrames > 0 || activeState) ? ledColor : 0xFF1E2028;
+    Uint32 border = focused ? 0xFFFFFFFF : ledColor;
+    Uint32 textCol = (flashFrames > 0 || activeState) ? 0xFF111215 : 0xFFE6E8EE;
 
-    if (flashFrames > 0) {
-        fillCol = ledColor;
-        borderCol = 0xFFFFFFFF;
-        txtCol = 0xFF111215;
-    } else if (focused) {
-        fillCol = 0xFF282D38;
+    drawFillRect(s, x, y, w, h, bg);
+    drawRectOutline(s, x, y, w, h, border);
+    if (focused) {
+        drawRectOutline(s, x - 1, y - 1, w + 2, h + 2, 0xFFFFFFFF);
     }
-
-    drawFillRect(s, x, y + 2, w, h, 0xFF0A0B0D);
-    int offsetY = (flashFrames > 0) ? 2 : 0;
-
-    drawFillRect(s, x, y + offsetY, w, h, fillCol);
-    drawRectOutline(s, x, y + offsetY, w, h, borderCol);
-
-    Uint32 dotCol = (flashFrames > 0) ? 0xFF111215 : ((focused || activeState) ? ledColor : 0xFF4B5262);
-    drawFillRect(s, x + 6, y + offsetY + (h / 2) - 2, 4, 4, dotCol);
-
-    drawTextCentered(s, x + w / 2 + 4, y + offsetY + (h / 2) - 3, title, txtCol, 1);
+    drawTextCentered(s, x + w / 2, y + (h - 7) / 2, title, textCol, 1);
 }
+
 int main(int argc, char* argv[]) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -1196,15 +1271,11 @@ int main(int argc, char* argv[]) {
         masterReverb.mix  = presets[0].rev.mix;
     }
 
-    // Навигация главного экрана:
-    // curRow == -1: верхняя панель (topBtnIdx: 0=SETUP, 1=PRESET, 2=RVRB, 3=RANDOM)
-    // curRow == 0..2: ручки/слайдеры (на 3-й странице 3 колонки x 2 ряда)
-    // curRow == 3: нижние квадратики страниц
+    // Навигация главного экрана
     int curCol = 0;
     int curRow = 0;
-    int subCol3 = 0; // колонка слайдера внутри канала на 3-й странице (0, 1 или 2)
+    int subCol3 = 0; // колонка слайдера на 3-й странице (0, 1 или 2)
     int topBtnIdx = 3;
-
 
     int rndFlashFrames = 0;
     int setFlashFrames = 0;
@@ -1213,7 +1284,8 @@ int main(int argc, char* argv[]) {
 
     // Состояние модальных окон
     bool setupMode = false;
-    int setupItemIdx = 0; // 0: PRO/SIMPLE, 1: THEME, 2: MASTER BPM, 3: OPEN DEBUG
+    int setupItemIdx = 0; // 0: INTERFACE, 1: THEME, 2: BPM, 3: SCOPE STYLE, 4: SCOPE COLOR, 5: OUTPUT GAIN, 6: DEBUG
+    const int SETUP_ITEMS_COUNT = 7;
 
     bool debugMode = false;
     bool reverbMode = false;
@@ -1246,7 +1318,14 @@ int main(int argc, char* argv[]) {
         return (modTargetType == 0) ? &channels[modChIdx].freqMod : &channels[modChIdx].cutMod;
     };
 
+    // Количество кнопок в верхнем ряду секвенсора (для FREQ добавляются SCALE и ROOT)
+    auto getSeqTopCols = [&]() -> int {
+        return (modTargetType == 0) ? 8 : 6;
+    };
+
     auto adjustParam = [&](float delta) {
+        int dirSign = (delta > 0.0f) ? 1 : -1;
+
         if (setupMode) {
             if (setupItemIdx == 0) {
                 lockDSP();
@@ -1259,13 +1338,23 @@ int main(int argc, char* argv[]) {
                 unlockDSP();
                 saveConfig();
             } else if (setupItemIdx == 1) {
-                int dir = (delta > 0) ? 1 : 3;
-                appCfg.themeIdx = (appCfg.themeIdx + dir) % 4;
+                appCfg.themeIdx = (appCfg.themeIdx + (dirSign > 0 ? 1 : 3)) % 4;
                 saveConfig();
             } else if (setupItemIdx == 2) {
                 int bpmStep = (std::abs(delta) > 0.05f) ? 10 : 1;
                 lockDSP();
-                appCfg.masterBpm = std::clamp(appCfg.masterBpm + (delta > 0 ? bpmStep : -bpmStep), 60, 240);
+                appCfg.masterBpm = std::clamp(appCfg.masterBpm + dirSign * bpmStep, 60, 240);
+                unlockDSP();
+                saveConfig();
+            } else if (setupItemIdx == 3) {
+                appCfg.scopeStyle = 1 - appCfg.scopeStyle;
+                saveConfig();
+            } else if (setupItemIdx == 4) {
+                appCfg.scopeColorIdx = (appCfg.scopeColorIdx + (dirSign > 0 ? 1 : 5)) % 6;
+                saveConfig();
+            } else if (setupItemIdx == 5) {
+                lockDSP();
+                appCfg.outputGainMode = (appCfg.outputGainMode + (dirSign > 0 ? 1 : 2)) % 3;
                 unlockDSP();
                 saveConfig();
             }
@@ -1278,9 +1367,7 @@ int main(int argc, char* argv[]) {
             lockDSP();
             if (modRow == 0) {
                 if (modCol == 0) {
-                    // Переключение режима: MANUAL -> PERLIN -> SEQ
-                    int dir = (delta > 0) ? 1 : 2;
-                    m->mode = (m->mode + dir) % 3;
+                    m->mode = (m->mode + (dirSign > 0 ? 1 : 2)) % 3;
                 } else if (m->mode == MOD_PERLIN) {
                     if (modCol == 1) m->perlinSpeed    = std::clamp(m->perlinSpeed + delta, 0.0f, 1.0f);
                     if (modCol == 2) m->perlinScale    = std::clamp(m->perlinScale + delta, 0.0f, 1.0f);
@@ -1290,20 +1377,32 @@ int main(int argc, char* argv[]) {
                     if (modCol == 2) m->seqSync = !m->seqSync;
                     if (modCol == 3) {
                         if (m->seqSync) {
-                            int dir = (delta > 0) ? 1 : 3;
-                            m->seqDivIdx = (m->seqDivIdx + dir) % 4;
+                            m->seqDivIdx = (m->seqDivIdx + (dirSign > 0 ? 1 : 3)) % 4;
                         } else {
                             m->seqFreeRate = std::clamp(m->seqFreeRate + delta, 0.0f, 1.0f);
                         }
                     }
                     if (modCol == 4) {
-                        int dir = (delta > 0) ? 1 : 2;
-                        m->seqRangeOct = 1 + ((m->seqRangeOct - 1 + dir) % 3);
+                        m->seqRangeOct = 1 + ((m->seqRangeOct - 1 + (dirSign > 0 ? 1 : 2)) % 3);
+                    }
+                    if (modTargetType == 0) {
+                        if (modCol == 5) {
+                            m->seqScale = (m->seqScale + (dirSign > 0 ? 1 : (SCALE_COUNT - 1))) % SCALE_COUNT;
+                        }
+                        if (modCol == 6) {
+                            m->seqRoot = (m->seqRoot + (dirSign > 0 ? 1 : 11)) % 12;
+                        }
                     }
                 }
             } else if (modRow == 1 && m->mode == MOD_SEQ) {
                 int st = std::clamp(modCol, 0, m->seqLen - 1);
-                m->stepVal[st] = std::clamp(m->stepVal[st] + delta, 0.0f, 1.0f);
+                if (modTargetType == 0 && m->seqScale != SCALE_FREE) {
+                    // В Riffer-режиме каждый клик двигает шаг ровно на +-1 (или +-3 при Select) ступень гаммы
+                    int degStep = (std::abs(delta) > 0.05f) ? 3 : 1;
+                    m->nudgeStepDegree(st, dirSign * degStep);
+                } else {
+                    m->stepVal[st] = std::clamp(m->stepVal[st] + delta, 0.0f, 1.0f);
+                }
             }
             unlockDSP();
             return;
@@ -1325,7 +1424,7 @@ int main(int argc, char* argv[]) {
             return;
         }
 
-                if (curRow < 0 || curRow > 2) return;
+        if (curRow < 0 || curRow > 2) return;
         int chIdx = curCol / 2;
         int subCol = curCol % 2;
         SynthChannel& ch = channels[chIdx];
@@ -1404,6 +1503,7 @@ int main(int argc, char* argv[]) {
             masterReverb.mod  = presets[currentPresetIdx].rev.mod;
             masterReverb.mix  = presets[currentPresetIdx].rev.mix;
             unlockDSP();
+            if (channels[curCol / 2].page == 2 && curRow == 2) curRow = 1;
             pushDebugLog("[PRESET] LOADED P" + std::to_string(currentPresetIdx + 1));
         }
     };
@@ -1427,7 +1527,7 @@ int main(int argc, char* argv[]) {
         if (modChIdx >= 0) {
             ParamModulator* m = getActiveMod();
             if (modRow == 0) {
-                int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : 6);
+                int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : getSeqTopCols());
                 modCol = (modCol + maxCols - 1) % maxCols;
             } else {
                 modCol = (modCol + m->seqLen - 1) % m->seqLen;
@@ -1459,7 +1559,7 @@ int main(int argc, char* argv[]) {
         if (modChIdx >= 0) {
             ParamModulator* m = getActiveMod();
             if (modRow == 0) {
-                int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : 6);
+                int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : getSeqTopCols());
                 modCol = (modCol + 1) % maxCols;
             } else {
                 modCol = (modCol + 1) % m->seqLen;
@@ -1488,14 +1588,15 @@ int main(int argc, char* argv[]) {
 
     auto moveUp = [&]() {
         if (setupMode) {
-            setupItemIdx = (setupItemIdx + 3) % 4;
+            setupItemIdx = (setupItemIdx + SETUP_ITEMS_COUNT - 1) % SETUP_ITEMS_COUNT;
             return;
         }
         if (modChIdx >= 0) {
             ParamModulator* m = getActiveMod();
             if (m->mode == MOD_SEQ) {
                 modRow = 1 - modRow;
-                if (modRow == 0 && modCol >= 6) modCol = 5;
+                int maxTop = getSeqTopCols();
+                if (modRow == 0 && modCol >= maxTop) modCol = maxTop - 1;
             }
             return;
         }
@@ -1513,14 +1614,15 @@ int main(int argc, char* argv[]) {
 
     auto moveDown = [&]() {
         if (setupMode) {
-            setupItemIdx = (setupItemIdx + 1) % 4;
+            setupItemIdx = (setupItemIdx + 1) % SETUP_ITEMS_COUNT;
             return;
         }
         if (modChIdx >= 0) {
             ParamModulator* m = getActiveMod();
             if (m->mode == MOD_SEQ) {
                 modRow = 1 - modRow;
-                if (modRow == 0 && modCol >= 6) modCol = 5;
+                int maxTop = getSeqTopCols();
+                if (modRow == 0 && modCol >= maxTop) modCol = maxTop - 1;
             }
             return;
         }
@@ -1532,7 +1634,7 @@ int main(int argc, char* argv[]) {
         } else if (curRow < maxParamRow) {
             curRow++;
         } else if (curRow == maxParamRow) {
-            curRow = 3; // переход на квадратики страниц
+            curRow = 3;
         } else {
             curRow = -1;
             topBtnIdx = (curCol <= 1) ? 0 : (curCol == 2 ? 1 : (curCol <= 4 ? 2 : 3));
@@ -1597,13 +1699,14 @@ int main(int argc, char* argv[]) {
 
                 if (!debugMode) {
                     if (selectHeld && !anyModal) {
+                        if (ev.jhat.value & SDL_HAT_LEFT)  loadPresetSlot(currentPresetIdx - 1);
+                        if (ev.jhat.value & SDL_HAT_RIGHT) loadPresetSlot(currentPresetIdx + 1);
                         if ((ev.jhat.value & SDL_HAT_UP) || (ev.jhat.value & SDL_HAT_DOWN)) {
-							int chIdx = curCol / 2;
-							int maxPages = appCfg.proMode ? 3 : 2;
-							channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
-							if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
-						}
-
+                            int chIdx = curCol / 2;
+                            int maxPages = appCfg.proMode ? 3 : 2;
+                            channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
+                            if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
+                        }
                     } else {
                         if (ev.jhat.value & SDL_HAT_LEFT)  moveLeft();
                         if (ev.jhat.value & SDL_HAT_RIGHT) moveRight();
@@ -1623,7 +1726,6 @@ int main(int argc, char* argv[]) {
 
                 bool selectHeld = (joy && SDL_JoystickGetButton(joy, JOY_SELECT));
 
-                // Быстрый вход/выход в DEBUG по Select + Vol+
                 if (selectHeld && code == JOY_VOL_UP) {
                     setupMode = false;
                     reverbMode = false;
@@ -1654,7 +1756,7 @@ int main(int argc, char* argv[]) {
                         case JOY_L1: adjustParam(-step); break;
                         case JOY_R1: adjustParam(+step); break;
                         case JOY_A:
-                            if (setupItemIdx == 3) {
+                            if (setupItemIdx == 6) {
                                 setupMode = false;
                                 debugMode = true;
                             } else {
@@ -1683,18 +1785,17 @@ int main(int argc, char* argv[]) {
                         default: break;
                     }
                 } else if (modChIdx >= 0) {
-                    // Внутри окна модулятора (Перлин / Секвенсор) глобальный Random отключён (защита от дурака)
                     float step = selectHeld ? 0.12f : 0.02f;
                     ParamModulator* m = getActiveMod();
                     SynthChannel& mch = channels[modChIdx];
+                    int randBtnCol = (modTargetType == 0) ? 7 : 5;
 
                     switch (code) {
                         case JOY_L1: adjustParam(-step); break;
                         case JOY_R1: adjustParam(+step); break;
                         case JOY_A:
                             if (modRow == 0) {
-                                if (m->mode == MOD_SEQ && modCol == 5) {
-                                    // Великий Рандом только для секвенсора!
+                                if (m->mode == MOD_SEQ && modCol == randBtnCol) {
                                     lockDSP();
                                     m->randomizeSeq();
                                     unlockDSP();
@@ -1702,7 +1803,6 @@ int main(int argc, char* argv[]) {
                                     adjustParam(+0.02f);
                                 }
                             } else if (modRow == 1 && m->mode == MOD_SEQ) {
-                                // Пауза / включение шага как на драм-машине
                                 int st = std::clamp(modCol, 0, m->seqLen - 1);
                                 lockDSP();
                                 m->stepActive[st] = !m->stepActive[st];
@@ -1784,7 +1884,6 @@ int main(int argc, char* argv[]) {
                     int subCol = curCol % 2;
                     float step = selectHeld ? 0.12f : 0.02f;
 
-                    // Открытие окна модулятора по Select + B на FREQ (row 0, right) или CUT (row 2, left) в PRO-режиме
                     if (selectHeld && code == JOY_B && appCfg.proMode && channels[chIdx].page == 0) {
                         if (curRow == 0 && subCol == 1) {
                             modChIdx = chIdx;
@@ -1806,13 +1905,12 @@ int main(int argc, char* argv[]) {
                         continue;
                     }
 
-								if (selectHeld && code == JOY_A) {
-									int maxPages = appCfg.proMode ? 3 : 2;
-									channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
-									if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
-									continue;
-								}
-
+                    if (selectHeld && code == JOY_A) {
+                        int maxPages = appCfg.proMode ? 3 : 2;
+                        channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
+                        if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
+                        continue;
+                    }
 
                     switch (code) {
                         case JOY_L1:
@@ -1838,12 +1936,11 @@ int main(int argc, char* argv[]) {
                                 } else {
                                     triggerRandomAll();
                                 }
-										} else if (curRow == 3) {
-											int maxPages = appCfg.proMode ? 3 : 2;
-											channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
-											if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
-										} else {
-
+                            } else if (curRow == 3) {
+                                int maxPages = appCfg.proMode ? 3 : 2;
+                                channels[chIdx].page = (channels[chIdx].page + 1) % maxPages;
+                                if (channels[chIdx].page == 2 && curRow == 2) curRow = 1;
+                            } else {
                                 lockDSP();
                                 channels[chIdx].active = !channels[chIdx].active;
                                 unlockDSP();
@@ -1892,6 +1989,8 @@ int main(int argc, char* argv[]) {
 
         // --- Рендеринг ---
         const UITheme& th = THEMES[appCfg.themeIdx];
+        Uint32 activeScopeCol = (appCfg.scopeColorIdx == 0) ? th.scopeCol : SCOPE_CUSTOM_COLS[appCfg.scopeColorIdx];
+
         SDL_LockSurface(screen);
         drawFillRect(screen, 0, 0, SCREEN_W, SCREEN_H, th.bg);
 
@@ -1903,11 +2002,14 @@ int main(int argc, char* argv[]) {
 
         {
             float mv = masterVolume.load();
+            const char* gainShort[3] = { "LO", "MED", "HI" };
             char volStr[32];
-            std::snprintf(volStr, sizeof(volStr), "VOL %d%%  %dBPM", (int)(mv * 100.0f + 0.5f), appCfg.masterBpm);
+            std::snprintf(volStr, sizeof(volStr), "VOL %d%% [%s]",
+                          (int)(mv * 100.0f + 0.5f), gainShort[appCfg.outputGainMode]);
             drawTextCentered(screen, 72, 26, volStr, th.textMain, 1);
         }
 
+        // Отрисовка осциллографа (LINES или DOTS)
         int prevX = 12;
         int prevY = 8 + scopeH / 2;
         for (int x = 12; x < SCREEN_W - 12; x++) {
@@ -1915,8 +2017,20 @@ int main(int argc, char* argv[]) {
             float valS = scopeBuffer[idx];
             int y = (8 + scopeH / 2) - (int)(valS * (scopeH * 0.42f));
             y = std::clamp(y, 10, 8 + scopeH - 2);
-            drawLine(screen, prevX, prevY, x, y, th.scopeCol);
+            if (appCfg.scopeStyle == 0) {
+                drawLine(screen, prevX, prevY, x, y, activeScopeCol);
+            } else {
+                putPixel(screen, x, y, activeScopeCol);
+                putPixel(screen, x, y + 1, activeScopeCol);
+            }
             prevX = x; prevY = y;
+        }
+
+        // BPM в правом нижнем углу рамки осциллографа
+        {
+            char bpmStr[20];
+            std::snprintf(bpmStr, sizeof(bpmStr), "%d BPM", appCfg.masterBpm);
+            drawTextLeft(screen, SCREEN_W - 66, 8 + scopeH - 12, bpmStr, th.textMain, 1);
         }
 
         bool modalOpen = (debugMode || setupMode || reverbMode || modChIdx >= 0);
@@ -1944,30 +2058,36 @@ int main(int argc, char* argv[]) {
             drawFillRect(screen, boxX, boxY, boxW, 18, th.setupCol);
             drawTextCentered(screen, SCREEN_W / 2, boxY + 5, "SYSTEM SETUP & PREFERENCES", 0xFF111215, 1);
 
-            const char* items[4] = {
+            const char* items[SETUP_ITEMS_COUNT] = {
                 "INTERFACE MODE",
                 "COLOR THEME",
                 "MASTER TEMPO (SYNC BPM)",
-                "HARDWARE & CPU DEBUG MONITOR"
+                "OSCILLOSCOPE STYLE",
+                "OSCILLOSCOPE COLOR",
+                "HEADPHONE / OUTPUT GAIN",
+                "HARDWARE & CPU DEBUG"
             };
-            char vals[4][48];
-            std::snprintf(vals[0], 48, "%s", appCfg.proMode ? "PRO (PERLIN + SEQ + ENV)" : "SIMPLE (CLASSIC 2-PAGE)");
+            char vals[SETUP_ITEMS_COUNT][48];
+            std::snprintf(vals[0], 48, "%s", appCfg.proMode ? "PRO (PERLIN + RIFFER + ENV)" : "SIMPLE (CLASSIC 2-PAGE)");
             std::snprintf(vals[1], 48, "%s", th.name);
             std::snprintf(vals[2], 48, "%d BPM", appCfg.masterBpm);
-            std::snprintf(vals[3], 48, "PRESS [A] TO OPEN");
+            std::snprintf(vals[3], 48, "%s", appCfg.scopeStyle == 0 ? "LINES (SMOOTH)" : "DOTS (LOW CPU)");
+            std::snprintf(vals[4], 48, "%s", SCOPE_COLOR_NAMES[appCfg.scopeColorIdx]);
+            std::snprintf(vals[5], 48, "%s", GAIN_MODE_NAMES[appCfg.outputGainMode]);
+            std::snprintf(vals[6], 48, "PRESS [A] TO OPEN");
 
-            for (int i = 0; i < 4; i++) {
-                int iy = boxY + 38 + i * 44;
+            for (int i = 0; i < SETUP_ITEMS_COUNT; i++) {
+                int iy = boxY + 32 + i * 36;
                 bool sel = (setupItemIdx == i);
                 if (sel) {
-                    drawFillRect(screen, boxX + 24, iy - 6, boxW - 48, 30, 0xFF262A34);
-                    drawRectOutline(screen, boxX + 24, iy - 6, boxW - 48, 30, th.setupCol);
+                    drawFillRect(screen, boxX + 20, iy - 5, boxW - 40, 26, 0xFF262A34);
+                    drawRectOutline(screen, boxX + 20, iy - 5, boxW - 40, 26, th.setupCol);
                 }
-                drawTextLeft(screen, boxX + 38, iy + 5, items[i], sel ? 0xFFFFFFFF : th.textMain, 1);
-                drawTextLeft(screen, boxX + 320, iy + 5, vals[i], sel ? th.setupCol : th.textDim, 1);
+                drawTextLeft(screen, boxX + 34, iy + 4, items[i], sel ? 0xFFFFFFFF : th.textMain, 1);
+                drawTextLeft(screen, boxX + 300, iy + 4, vals[i], sel ? th.setupCol : th.textDim, 1);
             }
 
-            drawTextCentered(screen, SCREEN_W / 2, boxY + boxH - 16,
+            drawTextCentered(screen, SCREEN_W / 2, boxY + boxH - 14,
                              "DPAD U/D:SELECT   L1/R1:CHANGE   A:ACTIVATE   B/Y:CLOSE SETUP",
                              th.setupCol, 1);
 
@@ -2015,27 +2135,26 @@ int main(int argc, char* argv[]) {
 
             char titleStr[64];
             std::snprintf(titleStr, sizeof(titleStr), "CH %d // %s MOTION ENGINE",
-                          modChIdx + 1, (modTargetType == 0) ? "FREQUENCY" : "FILTER CUTOFF");
+                          modChIdx + 1, (modTargetType == 0) ? "FREQUENCY (RIFFER)" : "FILTER CUTOFF");
             drawTextCentered(screen, SCREEN_W / 2, boxY + 5, titleStr, 0xFF111215, 1);
 
-            // Верхний ряд параметров окна модулятора
             const char* modeNames[3] = { "MANUAL", "PERLIN", "SEQ" };
             int topY = boxY + 26;
 
-            // Кнопка 0: MODE
             bool sel0 = (modRow == 0 && modCol == 0);
-            drawFillRect(screen, boxX + 12, topY, 96, 22, sel0 ? mAccent : 0xFF1E222B);
-            drawRectOutline(screen, boxX + 12, topY, 96, 22, sel0 ? 0xFFFFFFFF : mAccent);
+            int modeW = (modTargetType == 0 && m->mode == MOD_SEQ) ? 74 : 96;
+            drawFillRect(screen, boxX + 10, topY, modeW, 22, sel0 ? mAccent : 0xFF1E222B);
+            drawRectOutline(screen, boxX + 10, topY, modeW, 22, sel0 ? 0xFFFFFFFF : mAccent);
             char modeLbl[24];
-            std::snprintf(modeLbl, sizeof(modeLbl), "MODE:%s", modeNames[m->mode]);
-            drawTextCentered(screen, boxX + 60, topY + 7, modeLbl, sel0 ? 0xFF111215 : 0xFFFFFFFF, 1);
+            if (modTargetType == 0 && m->mode == MOD_SEQ) std::snprintf(modeLbl, sizeof(modeLbl), "%s", modeNames[m->mode]);
+            else std::snprintf(modeLbl, sizeof(modeLbl), "MODE:%s", modeNames[m->mode]);
+            drawTextCentered(screen, boxX + 10 + modeW / 2, topY + 7, modeLbl, sel0 ? 0xFF111215 : 0xFFFFFFFF, 1);
 
             if (m->mode == MOD_MANUAL) {
                 drawTextCentered(screen, SCREEN_W / 2, boxY + 135,
                                  "STATIC MANUAL KNOB MODE (USE L1/R1 TO SWITCH TO PERLIN OR SEQ)",
                                  th.textDim, 1);
             } else if (m->mode == MOD_PERLIN) {
-                // График Перлина
                 int grX = boxX + 16, grY = boxY + 56, grW = boxW - 32, grH = 80;
                 drawFillRect(screen, grX, grY, grW, grH, 0xFF101216);
                 drawRectOutline(screen, grX, grY, grW, grH, th.grid);
@@ -2072,26 +2191,45 @@ int main(int argc, char* argv[]) {
                              mAccent, th.bgArc, th.textMain, (modRow == 0 && modCol == k + 1), true);
                 }
             } else if (m->mode == MOD_SEQ) {
-                // Верхний ряд настроек секвенсора (колонки 1..5)
                 const char* divNames[4] = { "1/4", "1/8", "1/16", "1/32" };
-                char seqBtns[5][20];
-                std::snprintf(seqBtns[0], 20, "STEPS:%d", m->seqLen);
-                std::snprintf(seqBtns[1], 20, "%s", m->seqSync ? "SYNC:BPM" : "FREE:HZ");
-                if (m->seqSync) std::snprintf(seqBtns[2], 20, "DIV:%s", divNames[m->seqDivIdx]);
-                else std::snprintf(seqBtns[2], 20, "%.1f ST/S", m->getFreeStepsPerSec());
-                std::snprintf(seqBtns[3], 20, "RNG:%d OCT", m->seqRangeOct);
-                std::snprintf(seqBtns[4], 20, "RAND SEQ");
+                int numTopBtns = (modTargetType == 0) ? 7 : 5;
+                char seqBtns[7][18];
+                int btnWidths[7];
 
-                int btnWidths[5] = { 76, 80, 84, 84, 84 };
-                int curX = boxX + 116;
-                for (int b = 0; b < 5; b++) {
+                if (modTargetType == 0) {
+                    std::snprintf(seqBtns[0], 18, "ST:%d", m->seqLen);
+                    std::snprintf(seqBtns[1], 18, "%s", m->seqSync ? "SYNC" : "FREE");
+                    if (m->seqSync) std::snprintf(seqBtns[2], 18, "%s", divNames[m->seqDivIdx]);
+                    else std::snprintf(seqBtns[2], 18, "%.1fH", m->getFreeStepsPerSec());
+                    std::snprintf(seqBtns[3], 18, "%dOCT", m->seqRangeOct);
+                    std::snprintf(seqBtns[4], 18, "%s", SCALE_NAMES[m->seqScale]);
+                    std::snprintf(seqBtns[5], 18, "%s", (m->seqScale == SCALE_FREE) ? "--" : NOTE_NAMES[m->seqRoot]);
+                    std::snprintf(seqBtns[6], 18, "RND");
+
+                    int wArr[7] = { 56, 54, 54, 54, 72, 46, 52 };
+                    for (int i = 0; i < 7; i++) btnWidths[i] = wArr[i];
+                } else {
+                    std::snprintf(seqBtns[0], 18, "STEPS:%d", m->seqLen);
+                    std::snprintf(seqBtns[1], 18, "%s", m->seqSync ? "SYNC:BPM" : "FREE:HZ");
+                    if (m->seqSync) std::snprintf(seqBtns[2], 18, "DIV:%s", divNames[m->seqDivIdx]);
+                    else std::snprintf(seqBtns[2], 18, "%.1f ST/S", m->getFreeStepsPerSec());
+                    std::snprintf(seqBtns[3], 18, "RNG:%d OCT", m->seqRangeOct);
+                    std::snprintf(seqBtns[4], 18, "RAND SEQ");
+
+                    int wArr[5] = { 76, 80, 84, 84, 84 };
+                    for (int i = 0; i < 5; i++) btnWidths[i] = wArr[i];
+                }
+
+                int curX = boxX + modeW + 16;
+                for (int b = 0; b < numTopBtns; b++) {
                     bool bSel = (modRow == 0 && modCol == b + 1);
-                    Uint32 bCol = (b == 4) ? 0xFF10B981 : mAccent;
+                    bool isRand = (b == numTopBtns - 1);
+                    Uint32 bCol = isRand ? 0xFF10B981 : mAccent;
                     drawFillRect(screen, curX, topY, btnWidths[b], 22, bSel ? bCol : 0xFF1E222B);
                     drawRectOutline(screen, curX, topY, btnWidths[b], 22, bSel ? 0xFFFFFFFF : 0xFF3A3F4D);
                     drawTextCentered(screen, curX + btnWidths[b] / 2, topY + 7, seqBtns[b],
                                      bSel ? 0xFF111215 : th.textMain, 1);
-                    curX += btnWidths[b] + 6;
+                    curX += btnWidths[b] + 5;
                 }
 
                 // Сетка шагов секвенсора (8 или 16 столбиков)
@@ -2113,29 +2251,33 @@ int main(int argc, char* argv[]) {
                     bool isPlaying = (m->currentStep == s);
                     bool activeStep = m->stepActive[s];
 
-                    // Рамка ячейки
                     Uint32 cellBorder = isStepSel ? 0xFFFFFFFF : (isPlaying ? mAccent : 0xFF262A34);
                     drawRectOutline(screen, cx, cy, cw, ch, cellBorder);
                     if (isStepSel) {
                         drawRectOutline(screen, cx - 1, cy - 1, cw + 2, ch + 2, 0xFFFFFFFF);
                     }
 
-                    // Столбик высоты тона
                     int barH = (int)(m->stepVal[s] * (ch - 6));
                     if (barH < 4) barH = 4;
                     Uint32 barCol = activeStep ? (isPlaying ? 0xFFFFFFFF : mAccent) : 0xFF2D323E;
                     drawFillRect(screen, cx + 2, cy + ch - 2 - barH, cw - 4, barH, barCol);
 
-                    // Индикатор паузы/активности внизу
-                    char stNum[8];
-                    std::snprintf(stNum, sizeof(stNum), "%d", s + 1);
-                    drawTextCentered(screen, cx + cw / 2, cy + ch + 5, stNum,
+                    // Подпись внизу столбика: для FREQ в гамме показываем ноту (C3, D#4), иначе номер шага
+                    char stLbl[8];
+                    if (modTargetType == 0 && m->seqScale != SCALE_FREE) {
+                        int midiNote = 60;
+                        quantizeStepToFreqNorm(m->stepVal[s], mch.freq, m->seqRangeOct, m->seqScale, m->seqRoot, &midiNote);
+                        formatMidiNote(midiNote, stLbl, sizeof(stLbl));
+                    } else {
+                        std::snprintf(stLbl, sizeof(stLbl), "%d", s + 1);
+                    }
+                    drawTextCentered(screen, cx + cw / 2, cy + ch + 5, stLbl,
                                      activeStep ? (isStepSel ? 0xFFFFFFFF : th.textMain) : th.textDim, 1);
                 }
             }
 
             drawTextCentered(screen, SCREEN_W / 2, boxY + boxH - 16,
-                             "DPAD:NAV   L1/R1:ADJUST   A:TOGGLE/RUN   B:TRIG   Y / SEL+B:BACK",
+                             "DPAD:NAV  L1/R1:NOTE/VAL  A:MUTE-STEP/RAND  B:TRIG  Y / SEL+B:BACK",
                              mAccent, 1);
 
         } else if (reverbMode) {
@@ -2225,7 +2367,6 @@ int main(int argc, char* argv[]) {
                     std::snprintf(valStr[4], 16, "%d%%", (int)(ch.delayFb * 100));
                     std::snprintf(valStr[5], 16, "%d%%", (int)(ch.delayMix * 100));
                 } else {
-                    // Страница 3: Вертикальные слайдеры (ATK, DEC, ENV-C, ENV-P, GLIDE, PAN)
                     labels[0] = "ATK";   labels[1] = "DEC";   labels[2] = "ENV-C";
                     labels[3] = "ENV-P"; labels[4] = "GLIDE"; labels[5] = "PAN";
 
@@ -2256,7 +2397,6 @@ int main(int argc, char* argv[]) {
                         }
                     }
                 } else {
-                    // Отрисовка 6 вертикальных слайдеров (3 сверху, 3 снизу)
                     int selParam = (curRow >= 0 && curRow <= 1) ? (curRow * 3 + subCol3) : -1;
                     bool chFocused = ((curCol / 2) == c);
 
@@ -2272,7 +2412,6 @@ int main(int argc, char* argv[]) {
                     }
                 }
 
-                // Нижние квадратики страниц (2 в SIMPLE, 3 в PRO)
                 int pagY = bottomY - 13;
                 int centerX = x0 + colW / 2;
                 bool pagFocused = (curRow == 3) && ((curCol / 2) == c);
@@ -2292,10 +2431,9 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Контекстная нижняя строка подсказок (чистый текст без запрещённых символов)
         if (modChIdx >= 0) {
             drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-                             "DPAD:NAV  L1/R1:ADJUST  A:TOGGLE/RAND  B:TRIG  Y / SEL+B:BACK",
+                             "DPAD:NAV  L1/R1:NOTE/VAL  A:MUTE/RAND  B:TRIG  Y / SEL+B:BACK",
                              th.ch[modChIdx], 1);
         } else if (reverbMode) {
             drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
@@ -2308,7 +2446,7 @@ int main(int argc, char* argv[]) {
         } else if (!debugMode && !setupMode && appCfg.proMode && channels[curCol / 2].page == 0 &&
                    ((curRow == 0 && (curCol % 2) == 1) || (curRow == 2 && (curCol % 2) == 0))) {
             drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-                             "SEL+B:PERLIN/SEQ MODULATOR   L1/R1:ADJUST   A:MUTE   X:RND-CH   Y:RND-ALL",
+                             "SEL+B:RIFFER/PERLIN MOD   L1/R1:ADJUST   A:MUTE   X:RND-CH   Y:RND-ALL",
                              th.ch[curCol / 2], 1);
         } else {
             drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
@@ -2327,4 +2465,8 @@ int main(int argc, char* argv[]) {
     SDL_Quit();
     return 0;
 }
+
+
+
+
 
