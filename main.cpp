@@ -25,7 +25,7 @@ const int BUFFER_SIZE = 512;
 const int MAX_DELAY_SAMPLES = SAMPLE_RATE * 2;
 const int NUM_PRESETS = 15;
 
-// Коды кнопок SDL для RG35XX (Garlic OS / Stock)
+// Коды кнопок SDL для Anbernic RG35XX (Garlic OS)
 enum RgButtons {
     JOY_A        = 0,
     JOY_B        = 1,
@@ -33,16 +33,16 @@ enum RgButtons {
     JOY_Y        = 3,
     JOY_L1       = 4,
     JOY_R1       = 5,
-    JOY_SELECT   = 6,
-    JOY_START    = 7,
-    JOY_MENU     = 8,
-    JOY_VOL_UP   = 9,
-    JOY_VOL_DOWN = 10,
-    JOY_L2       = 11,
-    JOY_R2       = 12
+    JOY_L2       = 6,
+    JOY_R2       = 7,
+    JOY_START    = 8,
+    JOY_SELECT   = 9,
+    JOY_MENU     = 10,
+    JOY_VOL_UP   = 11,
+    JOY_VOL_DOWN = 12
 };
 
-// Цветовые темы
+// Цветовые темы (оригинальная стоковая + угольно-серый монохром)
 struct UITheme {
     const char* name;
     Uint32 bg;
@@ -60,32 +60,29 @@ struct UITheme {
     Uint32 rndCol;
 };
 
-const UITheme THEMES[4] = {
+const UITheme THEMES[2] = {
     {
-        "GRAIN DEFAULT",
+        "STOCK DEFAULT",
         0xFF141518, 0xFF1A1C22, 0xFF282B34, 0xFFE6E8EE, 0xFF6B7280, 0xFF9CA3AF,
-        { 0xFF00E5FF, 0xFFFF8C00, 0xFFD500F9 },
-        0xFF252830, 0xFF10B981, 0xFF60A5FA, 0xFF38BDF8, 0xFFA855F7, 0xFFFF2A55
+        { 0xFF00E5FF, 0xFFFF8C00, 0xFFD500F9 }, // CH1 циан, CH2 оранжевый, CH3 фиолетовый
+        0xFF252830, 0xFF10B981,
+        0xFFFFD600, // SETUP жёлтый
+        0xFF38BDF8, // PRESET синий/голубой
+        0xFFFF4081, // RVRB розовый
+        0xFFFF2A55  // RANDOM красный
     },
     {
-        "TEENAGE OP-1",
-        0xFFE6E7EA, 0xFFD9DBE0, 0xFFB8BCC4, 0xFF18191C, 0xFF6E737D, 0xFF111215,
-        { 0xFF0099CC, 0xFFFF5500, 0xFF00A859 },
-        0xFFC2C6CE, 0xFF0099CC, 0xFF3B82F6, 0xFF0284C7, 0xFF7C3AED, 0xFFE11D48
-    },
-    {
-        "MONO AMBER",
-        0xFF120C04, 0xFF1C1307, 0xFF36240D, 0xFFFFB000, 0xFF8C5808, 0xFFFFB000,
-        { 0xFFFFB000, 0xFFFF8800, 0xFFFFD040 },
-        0xFF2B1C09, 0xFFFFB000, 0xFFFFB000, 0xFFFF9500, 0xFFFFC833, 0xFFFF6600
-    },
-    {
-        "MONO WHITE",
-        0xFF0D0E10, 0xFF16181C, 0xFF2C3038, 0xFFF3F4F6, 0xFF6B7280, 0xFFFFFFFF,
-        { 0xFFFFFFFF, 0xFFD1D5DB, 0xFF9CA3AF },
-        0xFF23262E, 0xFFFFFFFF, 0xFFE5E7EB, 0xFFD1D5DB, 0xFF9CA3AF, 0xFFFFFFFF
+        "MONO CHARCOAL",
+        0xFF101113, 0xFF181A1E, 0xFF262930, 0xFFD4D7DD, 0xFF5C616B, 0xFF9BA1AC,
+        { 0xFFC8CCD4, 0xFF9EA4B0, 0xFF787E8A }, // Угольно-серые оттенки каналов
+        0xFF22252B, 0xFFB0B6C0,
+        0xFFB8BEC8, // SETUP светло-серый
+        0xFF9AA0AA, // PRESET серый
+        0xFFA8AEB8, // RVRB серый
+        0xFFD0D4DC  // RANDOM графитово-белый
     }
 };
+
 
 // Цвета осциллографа (0 = THEME, 1..5 = фиксированные)
 const char* SCOPE_COLOR_NAMES[6] = { "THEME", "CYAN", "GREEN", "AMBER", "PINK", "WHITE" };
@@ -784,7 +781,7 @@ void loadConfig() {
         }
         AppConfig loadedCfg;
         if (std::fread(&loadedCfg, sizeof(AppConfig), 1, f) == 1) {
-            loadedCfg.themeIdx       = std::clamp(loadedCfg.themeIdx, 0, 3);
+			loadedCfg.themeIdx = std::clamp(loadedCfg.themeIdx, 0, 1);
             loadedCfg.masterBpm      = std::clamp(loadedCfg.masterBpm, 60, 240);
             loadedCfg.scopeStyle     = std::clamp(loadedCfg.scopeStyle, 0, 1);
             loadedCfg.scopeColorIdx  = std::clamp(loadedCfg.scopeColorIdx, 0, 5);
@@ -1337,9 +1334,9 @@ int main(int argc, char* argv[]) {
                 }
                 unlockDSP();
                 saveConfig();
-            } else if (setupItemIdx == 1) {
-                appCfg.themeIdx = (appCfg.themeIdx + (dirSign > 0 ? 1 : 3)) % 4;
-                saveConfig();
+			} else if (setupItemIdx == 1) {
+				appCfg.themeIdx = 1 - appCfg.themeIdx;
+				saveConfig();
             } else if (setupItemIdx == 2) {
                 int bpmStep = (std::abs(delta) > 0.05f) ? 10 : 1;
                 lockDSP();
