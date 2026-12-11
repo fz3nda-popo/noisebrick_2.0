@@ -999,13 +999,20 @@ float processChannel(SynthChannel& ch, float prevChOut, bool proMode, int bpm, d
     float envCutBoost = proMode ? (ch.envCut * ch.trigEnv * 0.65f) : 0.0f;
     float modCut = std::clamp(effCutNorm + envCutBoost + lfoVal * ch.lfoDepth * 0.45f, 0.02f, 0.99f);
     float cutHz = 60.0f * std::pow(180.0f, modCut);
-    float f = 2.0f * std::sin((float)M_PI * std::min(cutHz, SAMPLE_RATE * 0.42f) / SAMPLE_RATE);
-    float q = std::max(0.12f, 1.0f - ch.res * 0.90f);
+    // Ограничиваем частоту среза до 0.24 * Fs (f <= 1.38) для 100% устойчивости SVF-фильтра
+    float f = 2.0f * std::sin((float)M_PI * std::min(cutHz, SAMPLE_RATE * 0.24f) / SAMPLE_RATE);
+    float q = std::max(0.18f, 1.0f - ch.res * 0.85f);
 
     ch.svfLow += f * ch.svfBand;
     float svfHigh = driven - ch.svfLow - q * ch.svfBand;
     ch.svfBand += f * svfHigh;
+
+    if (!std::isfinite(ch.svfLow) || !std::isfinite(ch.svfBand)) {
+        ch.svfLow = 0.0f;
+        ch.svfBand = 0.0f;
+    }
     float filtered = std::clamp(ch.svfLow, -2.0f, 2.0f);
+
 
     float voiceSignal = filtered * ch.vol * ch.gateEnv * envGain;
 
@@ -1067,13 +1074,19 @@ void renderAudioBuffer(Sint16* outStereo, int frames) {
         float outL = std::tanh(revL * gain);
         float outR = std::tanh(revR * gain);
 
+        if (!std::isfinite(outL)) outL = 0.0f;
+        if (!std::isfinite(outR)) outR = 0.0f;
+
         outStereo[i * 2]     = (Sint16)(outL * 32000.0f);
         outStereo[i * 2 + 1] = (Sint16)(outR * 32000.0f);
 
+        // Осциллограф берёт сигнал ДО аттенюатора громкости и режимов наушников
         if (i % 6 == 0) {
-            scopeBuffer[scopeWriteIdx] = (outL + outR) * 0.5f;
+            float scopeSample = std::tanh((revL + revR) * 0.35f);
+            scopeBuffer[scopeWriteIdx] = std::isfinite(scopeSample) ? scopeSample : 0.0f;
             scopeWriteIdx = (scopeWriteIdx + 1) % SCREEN_W;
         }
+
     }
     unlockDSP();
 }
