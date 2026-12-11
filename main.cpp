@@ -1588,11 +1588,11 @@ int main(int argc, char* argv[]) {
                              revAccent, 1);
         } else if (!debugMode && curRow == -1 && topBtnIdx == 1) {
             drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-                             "L1/R1:CHANGE PRESET  |  SEL+Y:SAVE PRESET  |  A:LOAD NEXT  |  DPAD:NAV",
+                             "L1/R1:CHANGE PRESET    SEL+Y:SAVE PRESET    A:LOAD NEXT    DPAD:NAV",
                              0xFF10B981, 1);
         } else if (!debugMode && curRow == 0 && (curCol % 2) == 1 && channels[curCol / 2].page == 0) {
             drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-                             "SEL+B:PERLIN MODULATOR  |  L1/R1:FREQ  |  A:MUTE  |  X:RND-CH  |  Y:RND-ALL",
+                             "SEL+B:PERLIN MODULATOR    L1/R1:FREQ    A:MUTE    X:RND-CH    Y:RND-ALL",
                              chColors[curCol / 2], 1);
         } else {
             drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
