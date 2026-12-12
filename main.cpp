@@ -687,7 +687,7 @@ float holdSample;
 int holdCounter;
 double lfoPhase;
 float lastOut;
-std::vector delayBuf;
+std::vector<float> delayBuf;
 int delayWriteIdx;
 void init(int idx) {
 wave = (idx == 0) ? 0.6f : (idx == 1 ? 0.8f : 0.2f);
@@ -848,7 +848,7 @@ SynthChannel& ch = channels[c];
 ChannelMorphTargets& t = targets[c];
 t.targetActive = isLead ? true : ((rand() % 100) < 72);
 if (c == 0 && !targets[1].targetActive && !targets[2].targetActive) t.targetActive = true;
-float rndF =  { return (float)rand() / (float)RAND_MAX; };
+auto rndF = []() -> float { return (float)rand() / (float)RAND_MAX; };
 t.freq     = isLead ? (0.08f + rndF() * 0.65f) : (0.06f + rndF() * 0.45f);
 t.cutoff   = isLead ? (0.25f + rndF() * 0.72f) : (0.15f + rndF() * 0.55f);
 t.res      = 0.15f + rndF() * 0.68f;
