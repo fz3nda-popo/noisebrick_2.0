@@ -9,6 +9,60 @@
 #include <algorithm>
 #include <atomic>
 #include <thread>
+#include <fcntl.h>
+#include <unistd.h>
+#include <linux/input.h>
+#include <dirent.h>
+
+// Управление аппаратной подсветкой экрана RG35XX для режима плеера
+struct BacklightManager {
+    char brightnessPath[256] = {0};
+    int savedBrightness = 128;
+    bool found = false;
+
+    void init() {
+        DIR* dir = opendir("/sys/class/backlight");
+        if (!dir) return;
+        struct dirent* ent;
+        while ((ent = readdir(dir)) != nullptr) {
+            if (ent->d_name[0] == '.') continue;
+            std::snprintf(brightnessPath, sizeof(brightnessPath), "/sys/class/backlight/%s/brightness", ent->d_name);
+            FILE* f = std::fopen(brightnessPath, "r");
+            if (f) {
+                if (std::fscanf(f, "%d", &savedBrightness) == 1 && savedBrightness > 0) {
+                    found = true;
+                }
+                std::fclose(f);
+                if (found) break;
+            }
+        }
+        closedir(dir);
+    }
+
+    void setOff() {
+        if (!found) return;
+        FILE* f = std::fopen(brightnessPath, "r");
+        if (f) {
+            int cur = 0;
+            if (std::fscanf(f, "%d", &cur) == 1 && cur > 0) savedBrightness = cur;
+            std::fclose(f);
+        }
+        f = std::fopen(brightnessPath, "w");
+        if (f) {
+            std::fprintf(f, "0\n");
+            std::fclose(f);
+        }
+    }
+
+    void restore() {
+        if (!found) return;
+        FILE* f = std::fopen(brightnessPath, "w");
+        if (f) {
+            std::fprintf(f, "%d\n", std::max(20, savedBrightness));
+            std::fclose(f);
+        }
+    }
+};
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -2214,6 +2268,10 @@ unlockDSP();
         rndFlashFrames = 10;
     };
 
+    auto browsePresetSlot = [&](int slot) {
+        currentPresetIdx = (slot + NUM_PRESETS) % NUM_PRESETS;
+    };
+
     auto loadPresetSlot = [&](int slot) {
         currentPresetIdx = (slot + NUM_PRESETS) % NUM_PRESETS;
         if (presets[currentPresetIdx].used) {
@@ -2230,6 +2288,7 @@ unlockDSP();
             pushDebugLog("[PRESET] LOADED P" + std::to_string(currentPresetIdx + 1));
         }
     };
+
 
     auto savePresetSlot = [&](int slot) {
         lockDSP();
@@ -2384,8 +2443,37 @@ unlockDSP();
         }
     };
 
+    BacklightManager backlight;
+    backlight.init();
+    bool screenLocked = false;
+
+    int pwrFd = open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
+    if (pwrFd < 0) pwrFd = open("/dev/input/event1", O_RDONLY | O_NONBLOCK);
+
+    auto toggleScreenLock = [&]() {
+        screenLocked = !screenLocked;
+        if (screenLocked) {
+            backlight.setOff();
+            pushDebugLog("[LOCK] PLAYER MODE ON");
+        } else {
+            backlight.restore();
+            pushDebugLog("[LOCK] PLAYER MODE OFF");
+        }
+    };
+
+
     while (running.load()) {
         cpuMon.update();
+
+        if (pwrFd >= 0) {
+            struct input_event ie;
+            while (read(pwrFd, &ie, sizeof(ie)) == (ssize_t)sizeof(ie)) {
+                if (ie.type == EV_KEY && ie.code == KEY_POWER && ie.value == 1) {
+                    toggleScreenLock();
+                }
+            }
+        }
+
 
         if (!audioStarted && frameCounter == 3) {
             const char* cmds[] = {
@@ -2435,15 +2523,40 @@ unlockDSP();
 
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running.store(false);
+			
+			            if (ev.type == SDL_KEYDOWN) {
+                if (ev.key.keysym.sym == SDLK_POWER || ev.key.keysym.sym == SDLK_END) {
+                    toggleScreenLock();
+                    continue;
+                }
+            }
 
+            if (screenLocked) {
+                if (ev.type == SDL_JOYBUTTONDOWN) {
+                    int code = (int)ev.jbutton.button;
+                    if (code == JOY_VOL_UP) {
+                        float mv = std::clamp(masterVolume.load() + MASTER_VOLUME_STEP, 0.0f, 1.0f);
+                        masterVolume.store(mv);
+                        saveConfig();
+                    } else if (code == JOY_VOL_DOWN) {
+                        float mv = std::clamp(masterVolume.load() - MASTER_VOLUME_STEP, 0.0f, 1.0f);
+                        masterVolume.store(mv);
+                        saveConfig();
+                    }
+                }
+                continue; // Все остальные кнопки в заблокированном режиме игнорируются
+            }
+
+			
             if (ev.type == SDL_JOYHATMOTION) {
                 bool selectHeld = (joy && SDL_JoystickGetButton(joy, JOY_SELECT));
                 bool anyModal = (debugMode || setupMode || mixCfgMode || reverbMode || modChIdx >= 0);
 
                 if (!debugMode) {
                     if (selectHeld && !anyModal) {
-                        if (ev.jhat.value & SDL_HAT_LEFT)  loadPresetSlot(currentPresetIdx - 1);
-                        if (ev.jhat.value & SDL_HAT_RIGHT) loadPresetSlot(currentPresetIdx + 1);
+						if (ev.jhat.value & SDL_HAT_LEFT)  browsePresetSlot(currentPresetIdx - 1);
+						if (ev.jhat.value & SDL_HAT_RIGHT) browsePresetSlot(currentPresetIdx + 1);
+
                         if ((ev.jhat.value & SDL_HAT_UP) || (ev.jhat.value & SDL_HAT_DOWN)) {
                             int chIdx = curCol / 2;
                             int maxPages = appCfg.proMode ? 3 : 2;
@@ -2702,19 +2815,20 @@ continue;
 }
 switch (code) {
 case JOY_L1:
-if (curRow == -1 && topBtnIdx == 1) {
-loadPresetSlot(currentPresetIdx - (selectHeld ? 10 : 1));
-} else {
-adjustParam(-step);
-}
-break;
+    if (curRow == -1 && topBtnIdx == 1) {
+        browsePresetSlot(currentPresetIdx - (selectHeld ? 10 : 1));
+    } else {
+        adjustParam(-step);
+    }
+    break;
 case JOY_R1:
-if (curRow == -1 && topBtnIdx == 1) {
-loadPresetSlot(currentPresetIdx + (selectHeld ? 10 : 1));
-} else {
-adjustParam(+step);
-}
-break;
+    if (curRow == -1 && topBtnIdx == 1) {
+        browsePresetSlot(currentPresetIdx + (selectHeld ? 10 : 1));
+    } else {
+        adjustParam(+step);
+    }
+    break;
+
 case JOY_A:
 if (curRow == -1) {
 if (topBtnIdx == 0) {
@@ -2723,7 +2837,8 @@ setupPage = 0;
 setupItemIdx = 0;
 setFlashFrames = 8;
 } else if (topBtnIdx == 1) {
-loadPresetSlot(currentPresetIdx + 1);
+    loadPresetSlot(currentPresetIdx);
+
 } else if (topBtnIdx == 2) {
 reverbMode = true;
 revFlashFrames = 8;
@@ -2779,6 +2894,15 @@ if (rndFlashFrames > 0) rndFlashFrames--;
 if (setFlashFrames > 0) setFlashFrames--;
 if (pstFlashFrames > 0) pstFlashFrames--;
 if (revFlashFrames > 0) revFlashFrames--;
+
+        if (screenLocked) {
+            SDL_LockSurface(screen);
+            drawFillRect(screen, 0, 0, SCREEN_W, SCREEN_H, 0xFF000000);
+            SDL_UnlockSurface(screen);
+            SDL_Flip(screen);
+            SDL_Delay(100); // 10 FPS в кармане для экономии заряда батареи
+            continue;
+        }
 
         const UITheme& th = THEMES[appCfg.themeIdx];
         Uint32 activeScopeCol = (appCfg.scopeColorIdx == 0) ? th.scopeCol : SCOPE_CUSTOM_COLS[appCfg.scopeColorIdx];
@@ -3321,7 +3445,7 @@ th.focusCol, 1);
                              th.focusCol, 1);
         } else if (!debugMode && !setupMode && !mixCfgMode && curRow == -1 && topBtnIdx == 1) {
             drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-                             "L1/R1:PST (+-1)  SEL+L1/R1:PST (+-10)  SEL+Y:SAVE  A:NEXT  DPAD:NAV",
+                             "L1/R1:BROWSE (+-1)  SEL+L1/R1:BROWSE (+-10)  A:LOAD  SEL+Y:SAVE",
                              th.focusCol, 1);
         } else if (!debugMode && !setupMode && !mixCfgMode && appCfg.proMode && channels[curCol / 2].page == 0 &&
                    ((curRow == 0 && (curCol % 2) == 1) || (curRow == 2 && (curCol % 2) == 0))) {
