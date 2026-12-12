@@ -2209,175 +2209,180 @@ lockDSP();
 applySmartRandomChannel(idx, appCfg.rndArchetype);
 unlockDSP();
 };
-auto triggerRandomAll = & {
-for (int i = 0; i < 3; i++) randomizeChannel(i);
-rndFlashFrames = 10;
-};
-auto loadPresetSlot = [&](int slot) {
-currentPresetIdx = (slot + NUM_PRESETS) % NUM_PRESETS;
-if (presets[currentPresetIdx].used) {
-lockDSP();
-if (presets[currentPresetIdx].masterBpm >= 60 && presets[currentPresetIdx].masterBpm <= 240) {
-appCfg.masterBpm = presets[currentPresetIdx].masterBpm;
-}
-for (int i = 0; i < 3; i++) {
-channels[i].fromPreset(presets[currentPresetIdx].ch[i]);
-if (!appCfg.proMode && channels[i].page > 1) channels[i].page = 0;
-}
-// Мастер-ревербератор и хорус не перезаписываются пресетами
-unlockDSP();
-if (channels[curCol / 2].page == 2 && curRow == 2) curRow = 1;
-pushDebugLog("[PRESET] LOADED P" + std::to_string(currentPresetIdx + 1));
-}
-};
-auto savePresetSlot = [&](int slot) {
-lockDSP();
-presets[slot].used = true;
-presets[slot].masterBpm = appCfg.masterBpm;
-for (int i = 0; i < 3; i++) {
-presets[slot].ch[i] = channels[i].toPreset();
-}
-presets[slot].rev = { masterReverb.size, masterReverb.damp, masterReverb.mod, masterReverb.mix, masterReverb.chorus };
-unlockDSP();
-savePresetsToFile();
-pstFlashFrames = 12;
-pushDebugLog("[PRESET] SAVED TO P" + std::to_string(slot + 1));
-};
-auto moveLeft = & {
-if (mixCfgMode) return;
-if (setupMode) {
-setupPage = 1 - setupPage;
-setupItemIdx = 0;
-return;
-}
-if (modChIdx >= 0) {
-ParamModulator* m = getActiveMod();
-if (modRow == 0) {
-int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : getSeqTopCols());
-modCol = (modCol + maxCols - 1) % maxCols;
-} else {
-modCol = (modCol + m->seqLen - 1) % m->seqLen;
-}
-} else if (reverbMode) {
-revKnobIdx = (revKnobIdx + 4) % 5;
-} else if (curRow == -1) {
-topBtnIdx = (topBtnIdx + 3) % 4;
-} else {
-int chIdx = curCol / 2;
-if (curRow >= 0 && curRow <= 1 && channels[chIdx].page == 2) {
-if (subCol3 > 0) {
-subCol3--;
-} else {
-int prevCh = (chIdx + 2) % 3;
-curCol = prevCh * 2 + 1;
-subCol3 = (channels[prevCh].page == 2) ? 2 : 0;
-}
-} else {
-curCol = (curCol + 5) % 6;
-int newCh = curCol / 2;
-subCol3 = (channels[newCh].page == 2) ? 2 : 0;
-}
-}
-};
-auto moveRight = & {
-if (mixCfgMode) return;
-if (setupMode) {
-setupPage = 1 - setupPage;
-setupItemIdx = 0;
-return;
-}
-if (modChIdx >= 0) {
-ParamModulator* m = getActiveMod();
-if (modRow == 0) {
-int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : getSeqTopCols());
-modCol = (modCol + 1) % maxCols;
-} else {
-modCol = (modCol + 1) % m->seqLen;
-}
-} else if (reverbMode) {
-revKnobIdx = (revKnobIdx + 1) % 5;
-} else if (curRow == -1) {
-topBtnIdx = (topBtnIdx + 1) % 4;
-} else {
-int chIdx = curCol / 2;
-if (curRow >= 0 && curRow <= 1 && channels[chIdx].page == 2) {
-if (subCol3 < 2) {
-subCol3++;
-} else {
-int nextCh = (chIdx + 1) % 3;
-curCol = nextCh * 2;
-subCol3 = 0;
-}
-} else {
-curCol = (curCol + 1) % 6;
-int newCh = curCol / 2;
-subCol3 = 0;
-}
-}
-};
-auto moveUp = & {
-if (mixCfgMode) {
-mixCfgItemIdx = (mixCfgItemIdx + MIX_CFG_ITEMS - 1) % MIX_CFG_ITEMS;
-return;
-}
-if (setupMode) {
-int cnt = getSetupPageCount(setupPage);
-setupItemIdx = (setupItemIdx + cnt - 1) % cnt;
-return;
-}
-if (modChIdx >= 0) {
-ParamModulator* m = getActiveMod();
-if (m->mode == MOD_SEQ) {
-modRow = 1 - modRow;
-int maxTop = getSeqTopCols();
-if (modRow == 0 && modCol >= maxTop) modCol = maxTop - 1;
-}
-return;
-}
-if (reverbMode) return;
-if (curRow == 0) {
-curRow = -1;
-topBtnIdx = (curCol <= 1) ? 0 : (curCol == 2 ? 1 : (curCol <= 4 ? 2 : 3));
-} else if (curRow > 0) {
-curRow--;
-} else {
-int chIdx = curCol / 2;
-curRow = (channels[chIdx].page == 2) ? 1 : 2;
-}
-};
-auto moveDown = & {
-if (mixCfgMode) {
-mixCfgItemIdx = (mixCfgItemIdx + 1) % MIX_CFG_ITEMS;
-return;
-}
-if (setupMode) {
-int cnt = getSetupPageCount(setupPage);
-setupItemIdx = (setupItemIdx + 1) % cnt;
-return;
-}
-if (modChIdx >= 0) {
-ParamModulator* m = getActiveMod();
-if (m->mode == MOD_SEQ) {
-modRow = 1 - modRow;
-int maxTop = getSeqTopCols();
-if (modRow == 0 && modCol >= maxTop) modCol = maxTop - 1;
-}
-return;
-}
-if (reverbMode) return;
-int chIdx = curCol / 2;
-int maxParamRow = (channels[chIdx].page == 2) ? 1 : 2;
-if (curRow == -1) {
-curRow = 0;
-} else if (curRow < maxParamRow) {
-curRow++;
-} else if (curRow == maxParamRow) {
-curRow = 3;
-} else {
-curRow = -1;
-topBtnIdx = (curCol <= 1) ? 0 : (curCol == 2 ? 1 : (curCol <= 4 ? 2 : 3));
-}
-};
+    auto triggerRandomAll = [&]() {
+        for (int i = 0; i < 3; i++) randomizeChannel(i);
+        rndFlashFrames = 10;
+    };
+
+    auto loadPresetSlot = [&](int slot) {
+        currentPresetIdx = (slot + NUM_PRESETS) % NUM_PRESETS;
+        if (presets[currentPresetIdx].used) {
+            lockDSP();
+            if (presets[currentPresetIdx].masterBpm >= 60 && presets[currentPresetIdx].masterBpm <= 240) {
+                appCfg.masterBpm = presets[currentPresetIdx].masterBpm;
+            }
+            for (int i = 0; i < 3; i++) {
+                channels[i].fromPreset(presets[currentPresetIdx].ch[i]);
+                if (!appCfg.proMode && channels[i].page > 1) channels[i].page = 0;
+            }
+            unlockDSP();
+            if (channels[curCol / 2].page == 2 && curRow == 2) curRow = 1;
+            pushDebugLog("[PRESET] LOADED P" + std::to_string(currentPresetIdx + 1));
+        }
+    };
+
+    auto savePresetSlot = [&](int slot) {
+        lockDSP();
+        presets[slot].used = true;
+        presets[slot].masterBpm = appCfg.masterBpm;
+        for (int i = 0; i < 3; i++) {
+            presets[slot].ch[i] = channels[i].toPreset();
+        }
+        presets[slot].rev = { masterReverb.size, masterReverb.damp, masterReverb.mod, masterReverb.mix, masterReverb.chorus };
+        unlockDSP();
+        savePresetsToFile();
+        pstFlashFrames = 12;
+        pushDebugLog("[PRESET] SAVED TO P" + std::to_string(slot + 1));
+    };
+
+    auto moveLeft = [&]() {
+        if (mixCfgMode) return;
+        if (setupMode) {
+            setupPage = 1 - setupPage;
+            setupItemIdx = 0;
+            return;
+        }
+        if (modChIdx >= 0) {
+            ParamModulator* m = getActiveMod();
+            if (modRow == 0) {
+                int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : getSeqTopCols());
+                modCol = (modCol + maxCols - 1) % maxCols;
+            } else {
+                modCol = (modCol + m->seqLen - 1) % m->seqLen;
+            }
+        } else if (reverbMode) {
+            revKnobIdx = (revKnobIdx + 4) % 5;
+        } else if (curRow == -1) {
+            topBtnIdx = (topBtnIdx + 3) % 4;
+        } else {
+            int chIdx = curCol / 2;
+            if (curRow >= 0 && curRow <= 1 && channels[chIdx].page == 2) {
+                if (subCol3 > 0) {
+                    subCol3--;
+                } else {
+                    int prevCh = (chIdx + 2) % 3;
+                    curCol = prevCh * 2 + 1;
+                    subCol3 = (channels[prevCh].page == 2) ? 2 : 0;
+                }
+            } else {
+                curCol = (curCol + 5) % 6;
+                int newCh = curCol / 2;
+                subCol3 = (channels[newCh].page == 2) ? 2 : 0;
+            }
+        }
+    };
+
+    auto moveRight = [&]() {
+        if (mixCfgMode) return;
+        if (setupMode) {
+            setupPage = 1 - setupPage;
+            setupItemIdx = 0;
+            return;
+        }
+        if (modChIdx >= 0) {
+            ParamModulator* m = getActiveMod();
+            if (modRow == 0) {
+                int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : getSeqTopCols());
+                modCol = (modCol + 1) % maxCols;
+            } else {
+                modCol = (modCol + 1) % m->seqLen;
+            }
+        } else if (reverbMode) {
+            revKnobIdx = (revKnobIdx + 1) % 5;
+        } else if (curRow == -1) {
+            topBtnIdx = (topBtnIdx + 1) % 4;
+        } else {
+            int chIdx = curCol / 2;
+            if (curRow >= 0 && curRow <= 1 && channels[chIdx].page == 2) {
+                if (subCol3 < 2) {
+                    subCol3++;
+                } else {
+                    int nextCh = (chIdx + 1) % 3;
+                    curCol = nextCh * 2;
+                    subCol3 = 0;
+                }
+            } else {
+                curCol = (curCol + 1) % 6;
+                int newCh = curCol / 2;
+                subCol3 = 0;
+            }
+        }
+    };
+
+    auto moveUp = [&]() {
+        if (mixCfgMode) {
+            mixCfgItemIdx = (mixCfgItemIdx + MIX_CFG_ITEMS - 1) % MIX_CFG_ITEMS;
+            return;
+        }
+        if (setupMode) {
+            int cnt = getSetupPageCount(setupPage);
+            setupItemIdx = (setupItemIdx + cnt - 1) % cnt;
+            return;
+        }
+        if (modChIdx >= 0) {
+            ParamModulator* m = getActiveMod();
+            if (m->mode == MOD_SEQ) {
+                modRow = 1 - modRow;
+                int maxTop = getSeqTopCols();
+                if (modRow == 0 && modCol >= maxTop) modCol = maxTop - 1;
+            }
+            return;
+        }
+        if (reverbMode) return;
+        if (curRow == 0) {
+            curRow = -1;
+            topBtnIdx = (curCol <= 1) ? 0 : (curCol == 2 ? 1 : (curCol <= 4 ? 2 : 3));
+        } else if (curRow > 0) {
+            curRow--;
+        } else {
+            int chIdx = curCol / 2;
+            curRow = (channels[chIdx].page == 2) ? 1 : 2;
+        }
+    };
+
+    auto moveDown = [&]() {
+        if (mixCfgMode) {
+            mixCfgItemIdx = (mixCfgItemIdx + 1) % MIX_CFG_ITEMS;
+            return;
+        }
+        if (setupMode) {
+            int cnt = getSetupPageCount(setupPage);
+            setupItemIdx = (setupItemIdx + 1) % cnt;
+            return;
+        }
+        if (modChIdx >= 0) {
+            ParamModulator* m = getActiveMod();
+            if (m->mode == MOD_SEQ) {
+                modRow = 1 - modRow;
+                int maxTop = getSeqTopCols();
+                if (modRow == 0 && modCol >= maxTop) modCol = maxTop - 1;
+            }
+            return;
+        }
+        if (reverbMode) return;
+        int chIdx = curCol / 2;
+        int maxParamRow = (channels[chIdx].page == 2) ? 1 : 2;
+        if (curRow == -1) {
+            curRow = 0;
+        } else if (curRow < maxParamRow) {
+            curRow++;
+        } else if (curRow == maxParamRow) {
+            curRow = 3;
+        } else {
+            curRow = -1;
+            topBtnIdx = (curCol <= 1) ? 0 : (curCol == 2 ? 1 : (curCol <= 4 ? 2 : 3));
+        }
+    };
 
     while (running.load()) {
         cpuMon.update();
@@ -3146,172 +3151,197 @@ activeStep ? (isStepSel ? th.focusCol : th.textMain) : th.textDim, 1);
 drawTextCentered(screen, SCREEN_W / 2, boxY + boxH - 16,
 "DPAD:NAV  L1/R1:NOTE/VAL  A:PROB(100/75/50/OFF)  B:TRIG  Y:BACK",
 th.focusCol, 1);
-} else if (reverbMode) {
-// 5 ручек в окне RVRB: SIZE, DAMP, MOD, MIX + CHORUS
-int boxX = 16, boxY = 128, boxW = SCREEN_W - 32, boxH = SCREEN_H - 152;
-drawFillRect(screen, boxX, boxY, boxW, boxH, th.panelBg);
-drawRectOutline(screen, boxX, boxY, boxW, boxH, th.grid);
-drawFillRect(screen, boxX, boxY, boxW, 18, th.revCol);
-drawTextCentered(screen, SCREEN_W / 2, boxY + 5, "MASTER STEREO REVERB & BBD CHORUS (PERSISTENT)", 0xFF111215, 1);
-const char* rLabels[5] = { "SIZE", "DAMP", "MOD", "MIX", "CHORUS" };
-float rVals[5] = { masterReverb.size, masterReverb.damp, masterReverb.mod, masterReverb.mix, masterReverb.chorus };
-char rValStr[5][16];
-std::snprintf(rValStr[0], 16, "%d%%", (int)(masterReverb.size * 100));
-std::snprintf(rValStr[1], 16, "%d%%", (int)(masterReverb.damp * 100));
-std::snprintf(rValStr[2], 16, "%d%%", (int)(masterReverb.mod  * 100));
-std::snprintf(rValStr[3], 16, "%d%%", (int)(masterReverb.mix  * 100));
-std::snprintf(rValStr[4], 16, "%d%%", (int)(masterReverb.chorus * 100));
-int spacing = boxW / 5;
-int knobY = boxY + 135;
-for (int k = 0; k < 5; k++) {
-int kx = boxX + spacing / 2 + k * spacing;
-bool isLit = (k == 4) ? (masterReverb.chorus > 0.01f) : (masterReverb.mix > 0.01f);
-drawKnob(screen, kx, knobY, rVals[k], rLabels[k], rValStr[k],
-th.revCol, th.bgArc, th.textMain, th.focusCol, (revKnobIdx == k), isLit);
-}
-drawTextCentered(screen, SCREEN_W / 2, boxY + boxH - 18,
-"DPAD L/R:SELECT   L1/R1:ADJUST   X:REVERB 45%   A/Y:CLOSE",
-th.focusCol, 1);
-} else {
-int colW = (SCREEN_W - 20) / 3;
-int topY = 126;
-int bottomY = SCREEN_H - 22;
-for (int c = 0; c < 3; c++) {
-int x0 = 10 + c * colW;
-SynthChannel& ch = channels[c];
-Uint32 accent = th.ch[c];
-drawRectOutline(screen, x0 + 2, topY, colW - 4, bottomY - topY, th.grid);
-char header[32];
-std::snprintf(header, sizeof(header), "CH %d [%s] P%d", c + 1, ch.active ? "ON" : "MUTE", ch.page + 1);
-if (ch.active) {
-drawFillRect(screen, x0 + 2, topY, colW - 4, 16, accent);
-drawTextCentered(screen, x0 + colW / 2, topY + 5, header, 0xFF111215, 1);
-} else {
-drawTextCentered(screen, x0 + colW / 2, topY + 5, header, th.textDim, 1);
-}
-char valStr[6][16];
-const char* labels[6];
-float vals[6];
-char cutLabelBuf[16];
-if (ch.page == 0) {
-std::snprintf(cutLabelBuf, sizeof(cutLabelBuf), "CUT-%s%s",
-FLT_NAMES[ch.filterMode],
-(appCfg.proMode && ch.cutMod.mode != MOD_MANUAL) ? "*" : "");
-labels[0] = "WAVE";
-labels[1] = (appCfg.proMode && ch.freqMod.mode != MOD_MANUAL) ? "FREQ*" : "FREQ";
-labels[2] = "TYPE"; labels[3] = "DIST";
-labels[4] = cutLabelBuf;
-labels[5] = "VOL";
-vals[0] = ch.wave;
-vals[1] = (appCfg.proMode && ch.freqMod.mode != MOD_MANUAL) ? ch.freqMod.smoothedOutput : ch.freq;
-vals[2] = ch.distType; vals[3] = ch.distAmt;
-vals[4] = (appCfg.proMode && ch.cutMod.mode != MOD_MANUAL) ? ch.cutMod.smoothedOutput : ch.cutoff;
-vals[5] = ch.vol;
-std::snprintf(valStr[0], 16, "%s", WAVE_NAMES[ch.getWaveIndex()]);
-std::snprintf(valStr[1], 16, "%d HZ", (int)ch.getFreqHz());
-std::snprintf(valStr[2], 16, "%s", DIST_NAMES[ch.getDistIndex()]);
-std::snprintf(valStr[3], 16, "%d%%", (int)(ch.distAmt * 100));
-std::snprintf(valStr[4], 16, "%d%%", (int)(vals[4] * 100));
-std::snprintf(valStr[5], 16, "%d%%", (int)(ch.vol * 100));
-} else if (ch.page == 1) {
-labels[0] = "RES";   labels[1] = "LFO-R";
-labels[2] = "LFO-D"; labels[3] = "DLY-T";
-labels[4] = "DLY-F"; labels[5] = "DLY-M";
-vals[0] = ch.res; vals[1] = ch.lfoRate;
-vals[2] = ch.lfoDepth; vals[3] = ch.delayTime;
-vals[4] = ch.delayFb; vals[5] = ch.delayMix;
-std::snprintf(valStr[0], 16, "%d%%", (int)(ch.res * 100));
-std::snprintf(valStr[1], 16, "%.1f HZ", ch.getLfoHz());
-std::snprintf(valStr[2], 16, "%d%%", (int)(ch.lfoDepth * 100));
-std::snprintf(valStr[3], 16, "%d MS", ch.getDelayMs());
-std::snprintf(valStr[4], 16, "%d%%", (int)(ch.delayFb * 100));
-std::snprintf(valStr[5], 16, "%d%%", (int)(ch.delayMix * 100));
-} else {
-labels[0] = "ATK";   labels[1] = "DEC";   labels[2] = "ENV-C";
-labels[3] = "ENV-P"; labels[4] = "GLIDE"; labels[5] = "PAN";
-vals[0] = ch.atk; vals[1] = ch.dec; vals[2] = ch.envCut;
-vals[3] = ch.envPitch; vals[4] = ch.glide; vals[5] = ch.pan;
-std::snprintf(valStr[0], 16, "%dMS", ch.getAtkMs());
-std::snprintf(valStr[1], 16, "%dMS", ch.getDecMs());
-std::snprintf(valStr[2], 16, "%d%%", (int)(ch.envCut * 100));
-std::snprintf(valStr[3], 16, "%d%%", (int)(ch.envPitch * 100));
-std::snprintf(valStr[4], 16, "%d%%", (int)(ch.glide * 100));
-int panPct = (int)((ch.pan - 0.5f) * 100.0f);
-if (panPct == 0) std::snprintf(valStr[5], 16, "C");
-else if (panPct < 0) std::snprintf(valStr[5], 16, "L%d", -panPct);
-else std::snprintf(valStr[5], 16, "R%d", panPct);
-}
-if (ch.page < 2) {
-for (int r = 0; r < 3; r++) {
-for (int sc = 0; sc < 2; sc++) {
-int pIdx = r * 2 + sc;
-int kx = x0 + (sc == 0 ? colW / 4 + 2 : (colW * 3) / 4 - 2);
-int ky = topY + 58 + r * 92;
-bool isSel = (curRow >= 0 && curRow <= 2) && (curCol == c * 2 + sc) && (curRow == r);
-drawKnob(screen, kx, ky, vals[pIdx], labels[pIdx], valStr[pIdx],
-accent, th.bgArc, th.textMain, th.focusCol, isSel, ch.active);
-}
-}
-} else {
-int selParam = (curRow >= 0 && curRow <= 1) ? (curRow * 3 + subCol3) : -1;
-bool chFocused = ((curCol / 2) == c);
-for (int sIdx = 0; sIdx < 6; sIdx++) {
-int sr = sIdx / 3;
-int sc = sIdx % 3;
-int sx = x0 + (colW / 6) + sc * (colW / 3);
-int sy = topY + 78 + sr * 136;
-bool isSel = chFocused && (selParam == sIdx);
-drawVSlider(screen, sx, sy, vals[sIdx], labels[sIdx], valStr[sIdx],
-accent, th.grid, th.textMain, th.focusCol, isSel, ch.active);
-}
-}
-int pagY = bottomY - 13;
-int centerX = x0 + colW / 2;
-bool pagFocused = (curRow == 3) && ((curCol / 2) == c);
-int numPages = appCfg.proMode ? 3 : 2;
-int totalW = numPages * 14 - 6;
-int startPx = centerX - totalW / 2;
-if (pagFocused) {
-drawRectOutline(screen, startPx - 5, pagY - 3, totalW + 10, 12, th.focusCol);
-}
-for (int p = 0; p < numPages; p++) {
-int px = startPx + p * 14;
-if (ch.page == p) drawFillRect(screen, px, pagY, 8, 6, accent);
-else drawRectOutline(screen, px, pagY, 8, 6, th.textDim);
-}
-}
-}
-if (modChIdx >= 0) {
-drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-"DPAD:NAV  L1/R1:NOTE/VAL  A:PROB  X:FLT-MODE  B:TRIG  Y:BACK",
-th.focusCol, 1);
-} else if (reverbMode) {
-drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-"DPAD:KNOB  L1/R1:FINE  SEL+L1/R1:FAST  X:REVERB 45%  B:TRIG  A:BACK",
-th.focusCol, 1);
-} else if (!debugMode && !setupMode && !mixCfgMode && curRow == -1 && topBtnIdx == 1) {
-drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-"L1/R1:PST (+-1)  SEL+L1/R1:PST (+-10)  SEL+Y:SAVE  A:NEXT  DPAD:NAV",
-th.focusCol, 1);
-} else if (!debugMode && !setupMode && !mixCfgMode && appCfg.proMode && channels[curCol / 2].page == 0 &&
-((curRow == 0 && (curCol % 2) == 1) || (curRow == 2 && (curCol % 2) == 0))) {
-drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-"SEL+B:RIFFER/PERLIN  SEL+X:LP/BP/HP  L1/R1:VAL  A:MUTE  X:RND-CH",
-th.focusCol, 1);
-} else {
-drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
-"SEL+A:PAGE  SEL+X:LP/BP/HP  SEL+Y:SAVE  A:MUTE  B:TRIG  X:RND-CH  Y:RND-ALL",
-th.textDim, 1);
-}
-SDL_UnlockSurface(screen);
-SDL_Flip(screen);
-SDL_Delay(16);
-}
-saveConfig();
-SDL_Delay(60);
-if (joy) SDL_JoystickClose(joy);
-SDL_Quit();
-return 0;
-}
+        } else if (reverbMode) {
+            int boxX = 16, boxY = 128, boxW = SCREEN_W - 32, boxH = SCREEN_H - 152;
+            drawFillRect(screen, boxX, boxY, boxW, boxH, th.panelBg);
+            drawRectOutline(screen, boxX, boxY, boxW, boxH, th.grid);
+            drawFillRect(screen, boxX, boxY, boxW, 18, th.revCol);
+            drawTextCentered(screen, SCREEN_W / 2, boxY + 5, "MASTER STEREO REVERB & BBD CHORUS (PERSISTENT)", 0xFF111215, 1);
 
+            const char* rLabels[5] = { "SIZE", "DAMP", "MOD", "MIX", "CHORUS" };
+            float rVals[5] = { masterReverb.size, masterReverb.damp, masterReverb.mod, masterReverb.mix, masterReverb.chorus };
+            char rValStr[5][16];
+            std::snprintf(rValStr[0], 16, "%d%%", (int)(masterReverb.size * 100));
+            std::snprintf(rValStr[1], 16, "%d%%", (int)(masterReverb.damp * 100));
+            std::snprintf(rValStr[2], 16, "%d%%", (int)(masterReverb.mod  * 100));
+            std::snprintf(rValStr[3], 16, "%d%%", (int)(masterReverb.mix  * 100));
+            std::snprintf(rValStr[4], 16, "%d%%", (int)(masterReverb.chorus * 100));
+
+            int spacing = boxW / 5;
+            int knobY = boxY + 135;
+            for (int k = 0; k < 5; k++) {
+                int kx = boxX + spacing / 2 + k * spacing;
+                bool isLit = (k == 4) ? (masterReverb.chorus > 0.01f) : (masterReverb.mix > 0.01f);
+                drawKnob(screen, kx, knobY, rVals[k], rLabels[k], rValStr[k],
+                         th.revCol, th.bgArc, th.textMain, th.focusCol, (revKnobIdx == k), isLit);
+            }
+
+            drawTextCentered(screen, SCREEN_W / 2, boxY + boxH - 18,
+                             "DPAD L/R:SELECT   L1/R1:ADJUST   X:REVERB 45%   A/Y:CLOSE",
+                             th.focusCol, 1);
+
+        } else {
+            int colW = (SCREEN_W - 20) / 3;
+            int topY = 126;
+            int bottomY = SCREEN_H - 22;
+
+            for (int c = 0; c < 3; c++) {
+                int x0 = 10 + c * colW;
+                SynthChannel& ch = channels[c];
+                Uint32 accent = th.ch[c];
+
+                drawRectOutline(screen, x0 + 2, topY, colW - 4, bottomY - topY, th.grid);
+
+                char header[32];
+                std::snprintf(header, sizeof(header), "CH %d [%s] P%d", c + 1, ch.active ? "ON" : "MUTE", ch.page + 1);
+                if (ch.active) {
+                    drawFillRect(screen, x0 + 2, topY, colW - 4, 16, accent);
+                    drawTextCentered(screen, x0 + colW / 2, topY + 5, header, 0xFF111215, 1);
+                } else {
+                    drawTextCentered(screen, x0 + colW / 2, topY + 5, header, th.textDim, 1);
+                }
+
+                char valStr[6][16];
+                const char* labels[6];
+                float vals[6];
+                char cutLabelBuf[16];
+
+                if (ch.page == 0) {
+                    std::snprintf(cutLabelBuf, sizeof(cutLabelBuf), "CUT-%s%s",
+                                  FLT_NAMES[ch.filterMode],
+                                  (appCfg.proMode && ch.cutMod.mode != MOD_MANUAL) ? "*" : "");
+
+                    labels[0] = "WAVE";
+                    labels[1] = (appCfg.proMode && ch.freqMod.mode != MOD_MANUAL) ? "FREQ*" : "FREQ";
+                    labels[2] = "TYPE";
+                    labels[3] = "DIST";
+                    labels[4] = cutLabelBuf;
+                    labels[5] = "VOL";
+
+                    vals[0] = ch.wave;
+                    vals[1] = (appCfg.proMode && ch.freqMod.mode != MOD_MANUAL) ? ch.freqMod.smoothedOutput : ch.freq;
+                    vals[2] = ch.distType;
+                    vals[3] = ch.distAmt;
+                    vals[4] = (appCfg.proMode && ch.cutMod.mode != MOD_MANUAL) ? ch.cutMod.smoothedOutput : ch.cutoff;
+                    vals[5] = ch.vol;
+
+                    std::snprintf(valStr[0], 16, "%s", WAVE_NAMES[ch.getWaveIndex()]);
+                    std::snprintf(valStr[1], 16, "%d HZ", (int)ch.getFreqHz());
+                    std::snprintf(valStr[2], 16, "%s", DIST_NAMES[ch.getDistIndex()]);
+                    std::snprintf(valStr[3], 16, "%d%%", (int)(ch.distAmt * 100));
+                    std::snprintf(valStr[4], 16, "%d%%", (int)(vals[4] * 100));
+                    std::snprintf(valStr[5], 16, "%d%%", (int)(ch.vol * 100));
+                } else if (ch.page == 1) {
+                    labels[0] = "RES";   labels[1] = "LFO-R";
+                    labels[2] = "LFO-D"; labels[3] = "DLY-T";
+                    labels[4] = "DLY-F"; labels[5] = "DLY-M";
+
+                    vals[0] = ch.res;       vals[1] = ch.lfoRate;
+                    vals[2] = ch.lfoDepth;  vals[3] = ch.delayTime;
+                    vals[4] = ch.delayFb;   vals[5] = ch.delayMix;
+
+                    std::snprintf(valStr[0], 16, "%d%%", (int)(ch.res * 100));
+                    std::snprintf(valStr[1], 16, "%.1f HZ", ch.getLfoHz());
+                    std::snprintf(valStr[2], 16, "%d%%", (int)(ch.lfoDepth * 100));
+                    std::snprintf(valStr[3], 16, "%d MS", ch.getDelayMs());
+                    std::snprintf(valStr[4], 16, "%d%%", (int)(ch.delayFb * 100));
+                    std::snprintf(valStr[5], 16, "%d%%", (int)(ch.delayMix * 100));
+                } else {
+                    labels[0] = "ATK";   labels[1] = "DEC";   labels[2] = "ENV-C";
+                    labels[3] = "ENV-P"; labels[4] = "GLIDE"; labels[5] = "PAN";
+
+                    vals[0] = ch.atk;      vals[1] = ch.dec;    vals[2] = ch.envCut;
+                    vals[3] = ch.envPitch; vals[4] = ch.glide;  vals[5] = ch.pan;
+
+                    std::snprintf(valStr[0], 16, "%dMS", ch.getAtkMs());
+                    std::snprintf(valStr[1], 16, "%dMS", ch.getDecMs());
+                    std::snprintf(valStr[2], 16, "%d%%", (int)(ch.envCut * 100));
+                    std::snprintf(valStr[3], 16, "%d%%", (int)(ch.envPitch * 100));
+                    std::snprintf(valStr[4], 16, "%d%%", (int)(ch.glide * 100));
+                    int panPct = (int)((ch.pan - 0.5f) * 100.0f);
+                    if (panPct == 0) std::snprintf(valStr[5], 16, "C");
+                    else if (panPct < 0) std::snprintf(valStr[5], 16, "L%d", -panPct);
+                    else std::snprintf(valStr[5], 16, "R%d", panPct);
+                }
+
+                if (ch.page < 2) {
+                    for (int r = 0; r < 3; r++) {
+                        for (int sc = 0; sc < 2; sc++) {
+                            int pIdx = r * 2 + sc;
+                            int kx = x0 + (sc == 0 ? colW / 4 + 2 : (colW * 3) / 4 - 2);
+                            int ky = topY + 58 + r * 92;
+                            bool isSel = (curRow >= 0 && curRow <= 2) && (curCol == c * 2 + sc) && (curRow == r);
+
+                            drawKnob(screen, kx, ky, vals[pIdx], labels[pIdx], valStr[pIdx],
+                                     accent, th.bgArc, th.textMain, th.focusCol, isSel, ch.active);
+                        }
+                    }
+                } else {
+                    int selParam = (curRow >= 0 && curRow <= 1) ? (curRow * 3 + subCol3) : -1;
+                    bool chFocused = ((curCol / 2) == c);
+
+                    for (int sIdx = 0; sIdx < 6; sIdx++) {
+                        int sr = sIdx / 3;
+                        int sc = sIdx % 3;
+                        int sx = x0 + (colW / 6) + sc * (colW / 3);
+                        int sy = topY + 78 + sr * 136;
+                        bool isSel = chFocused && (selParam == sIdx);
+
+                        drawVSlider(screen, sx, sy, vals[sIdx], labels[sIdx], valStr[sIdx],
+                                    accent, th.grid, th.textMain, th.focusCol, isSel, ch.active);
+                    }
+                }
+
+                int pagY = bottomY - 13;
+                int centerX = x0 + colW / 2;
+                bool pagFocused = (curRow == 3) && ((curCol / 2) == c);
+                int numPages = appCfg.proMode ? 3 : 2;
+                int totalW = numPages * 14 - 6;
+                int startPx = centerX - totalW / 2;
+
+                if (pagFocused) {
+                    drawRectOutline(screen, startPx - 5, pagY - 3, totalW + 10, 12, th.focusCol);
+                }
+
+                for (int p = 0; p < numPages; p++) {
+                    int px = startPx + p * 14;
+                    if (ch.page == p) drawFillRect(screen, px, pagY, 8, 6, accent);
+                    else drawRectOutline(screen, px, pagY, 8, 6, th.textDim);
+                }
+            }
+        }
+
+        if (modChIdx >= 0) {
+            drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
+                             "DPAD:NAV  L1/R1:NOTE/VAL  A:PROB  X:FLT-MODE  B:TRIG  Y:BACK",
+                             th.focusCol, 1);
+        } else if (reverbMode) {
+            drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
+                             "DPAD:KNOB  L1/R1:FINE  SEL+L1/R1:FAST  X:REVERB 45%  B:TRIG  A:BACK",
+                             th.focusCol, 1);
+        } else if (!debugMode && !setupMode && !mixCfgMode && curRow == -1 && topBtnIdx == 1) {
+            drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
+                             "L1/R1:PST (+-1)  SEL+L1/R1:PST (+-10)  SEL+Y:SAVE  A:NEXT  DPAD:NAV",
+                             th.focusCol, 1);
+        } else if (!debugMode && !setupMode && !mixCfgMode && appCfg.proMode && channels[curCol / 2].page == 0 &&
+                   ((curRow == 0 && (curCol % 2) == 1) || (curRow == 2 && (curCol % 2) == 0))) {
+            drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
+                             "SEL+B:RIFFER/PERLIN  SEL+X:LP/BP/HP  L1/R1:VAL  A:MUTE  X:RND-CH",
+                             th.focusCol, 1);
+        } else {
+            drawTextCentered(screen, SCREEN_W / 2, SCREEN_H - 14,
+                             "SEL+A:PAGE  SEL+X:LP/BP/HP  SEL+Y:SAVE  A:MUTE  B:TRIG  X:RND-CH  Y:RND-ALL",
+							th.textDim, 1);
+							}
+							SDL_UnlockSurface(screen);
+							SDL_Flip(screen);
+							SDL_Delay(16);
+							}
+							saveConfig();
+							SDL_Delay(60);
+							if (joy) SDL_JoystickClose(joy);
+							SDL_Quit();
+							return 0;
+							}
+							
 
