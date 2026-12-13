@@ -1,3 +1,22 @@
+name: Build NoiseBrick 2.0 (RG35XX Plus Knulli)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-rg35xx-plus-knulli:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install aarch64 cross-compiler and SDL1.2 headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-aarch64-linux-gnu gcc-aarch64-linux-gnu libsdl1.2-dev
+
       - name: Build NoiseBrick for RG35XX Plus (Knulli aarch64)
         run: |
           mkdir -p dist_knulli/NoiseBrick build_stub
@@ -29,7 +48,6 @@
             -I/usr/include/SDL -Lbuild_stub \
             -lSDL -lpthread -ldl
           chmod +x dist_knulli/NoiseBrick/NoiseBrick
-
 
       - name: Create Knulli launcher script
         run: |
