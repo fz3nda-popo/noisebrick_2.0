@@ -28,19 +28,19 @@ const int MAX_DELAY_SAMPLES = SAMPLE_RATE * 2;
 const int NUM_PRESETS = 100;
 const int OLD_NUM_PRESETS = 15;
 
-// Коды кнопок SDL для Anbernic RG35XX
+// Коды кнопок SDL для Anbernic RG35XX Plus (Knulli)
 enum RgButtons {
-	JOY_A        = 0,
-	JOY_B        = 1,
-	JOY_X        = 2,
-	JOY_Y        = 3,
-	JOY_L1       = 5,
-	JOY_R1       = 6,
-	JOY_SELECT   = 7,
-	JOY_START    = 8,
-	JOY_MENU     = 9,
-	JOY_VOL_UP   = 10,
-	JOY_VOL_DOWN = 11
+	JOY_VOL_DOWN = 1,
+	JOY_VOL_UP   = 2,
+	JOY_B        = 3,
+	JOY_A        = 4,
+	JOY_Y        = 5,
+	JOY_X        = 6,
+	JOY_L1       = 7,
+	JOY_R1       = 8,
+	JOY_SELECT   = 9,
+	JOY_START    = 10,
+	JOY_MENU     = 11
 };
 
 // Управление аппаратной подсветкой экрана RG35XX
