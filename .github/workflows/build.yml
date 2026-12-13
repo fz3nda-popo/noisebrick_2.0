@@ -1,31 +1,35 @@
-name: Build NoiseBrick 2.0 (RG35XX & RG35XX Plus Knulli)
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-jobs:
-  build-rg35xx-plus-knulli:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install aarch64 cross-compiler and SDL1.2 headers
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y g++-aarch64-linux-gnu libsdl1.2-dev
-
       - name: Build NoiseBrick for RG35XX Plus (Knulli aarch64)
         run: |
-          mkdir -p dist_knulli/NoiseBrick
+          mkdir -p dist_knulli/NoiseBrick build_stub
+
+          cat << 'EOF' > build_stub/sdl_stub.c
+          void SDL_Init(void) {}
+          void SDL_Quit(void) {}
+          void SDL_ShowCursor(void) {}
+          void SDL_JoystickEventState(void) {}
+          void SDL_NumJoysticks(void) {}
+          void SDL_JoystickOpen(void) {}
+          void SDL_JoystickClose(void) {}
+          void SDL_JoystickName(void) {}
+          void SDL_JoystickGetButton(void) {}
+          void SDL_SetVideoMode(void) {}
+          void SDL_LockSurface(void) {}
+          void SDL_UnlockSurface(void) {}
+          void SDL_Flip(void) {}
+          void SDL_PollEvent(void) {}
+          void SDL_GetTicks(void) {}
+          void SDL_Delay(void) {}
+          EOF
+
+          aarch64-linux-gnu-gcc -shared -fPIC build_stub/sdl_stub.c \
+            -Wl,-soname,libSDL-1.2.so.0 -o build_stub/libSDL.so
+
           aarch64-linux-gnu-g++ -O3 -std=c++17 -march=armv8-a+crc+simd \
             main.cpp -o dist_knulli/NoiseBrick/NoiseBrick \
-            -I/usr/include/SDL \
-            -Wl,--unresolved-symbols=ignore-in-shared-libs \
+            -I/usr/include/SDL -Lbuild_stub \
             -lSDL -lpthread -ldl
           chmod +x dist_knulli/NoiseBrick/NoiseBrick
+
 
       - name: Create Knulli launcher script
         run: |
