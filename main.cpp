@@ -666,30 +666,37 @@ struct PresetSlot {
 	ChannelPresetData ch[3];
 	ReverbParams rev;
 };
+using FloatVec = std::vector<float>;
+
 struct StereoReverb {
 	float size   = 0.65f;
 	float damp   = 0.45f;
 	float mod    = 0.25f;
 	float mix    = 0.0f;
 	float chorus = 0.0f;
+
 	static constexpr int NUM_COMBS = 4;
 	static constexpr int NUM_ALLPASS = 2;
 	static constexpr int CHORUS_BUF_LEN = 2048;
-	std::vector combBufL[NUM_COMBS];
-	std::vector combBufR[NUM_COMBS];
+
+	FloatVec combBufL[NUM_COMBS];
+	FloatVec combBufR[NUM_COMBS];
 	int combIdxL[NUM_COMBS] = {0};
 	int combIdxR[NUM_COMBS] = {0};
 	float combFilterL[NUM_COMBS] = {0.0f};
 	float combFilterR[NUM_COMBS] = {0.0f};
-	std::vector apBufL[NUM_ALLPASS];
-	std::vector apBufR[NUM_ALLPASS];
+
+	FloatVec apBufL[NUM_ALLPASS];
+	FloatVec apBufR[NUM_ALLPASS];
 	int apIdxL[NUM_ALLPASS] = {0};
 	int apIdxR[NUM_ALLPASS] = {0};
-	std::vector chorusBufL;
-	std::vector chorusBufR;
+
+	FloatVec chorusBufL;
+	FloatVec chorusBufR;
 	int chorusWriteIdx = 0;
 	double chorusPhase = 0.0;
 	double modPhase = 0.0;
+
 	void init()
 	{
 		const int combLens[NUM_COMBS] = { 1557, 1617, 1491, 1422 };
@@ -708,6 +715,7 @@ struct StereoReverb {
 		chorusWriteIdx = 0;
 		chorusPhase = 0.0;
 	}
+
 	void process(float inL, float inR, float& outL, float& outR)
 	{
 		float chL = inL;
@@ -721,7 +729,7 @@ struct StereoReverb {
 			float delaySamplesR = 360.0f - lfo2 * (95.0f * chorus);
 			chorusBufL[chorusWriteIdx] = inL;
 			chorusBufR[chorusWriteIdx] = inR;
-			auto readInterp = [&](const std::vector& buf, float dSamp) -> float {
+			auto readInterp = [&](const FloatVec& buf, float dSamp) -> float {
 				float rPos = (float)chorusWriteIdx - dSamp;
 				while (rPos < 0.0f) rPos += (float)CHORUS_BUF_LEN;
 				int i0 = (int)rPos % CHORUS_BUF_LEN;
@@ -731,6 +739,7 @@ struct StereoReverb {
 			};
 			float wetChL = readInterp(chorusBufL, delaySamplesL);
 			float wetChR = readInterp(chorusBufR, delaySamplesR);
+
 			float chMix = chorus * 0.55f;
 			chL = inL * (1.0f - chMix * 0.3f) + wetChR * chMix;
 			chR = inR * (1.0f - chMix * 0.3f) + wetChL * chMix;
@@ -785,7 +794,6 @@ struct StereoReverb {
 		outR = chR * dry + accR * wet;
 	}
 };
-// === [PART 3 START] ===
 struct SynthChannel {
 	float wave;
 	float freq;
@@ -1301,7 +1309,6 @@ void applySmartRandomChannel(int idx, int archetype)
 		ch.delayFb   = 0.15f + 0.55f * rndF();
 	}
 }
-// === [PART 4 START] ===
 struct EndlessMixEngine {
 	enum State {
 		MIX_OFF = 0,
@@ -2108,7 +2115,7 @@ void drawTopButton(SDL_Surface* s, int x, int y, int w, int h, const char* title
 	}
 	drawTextCentered(s, x + w / 2, y + (h - 7) / 2, title, textCol, 1);
 }
-// === [PART 5 START] ===
+
 int main(int argc, char* argv[])
 {
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -2476,7 +2483,7 @@ int main(int argc, char* argv[])
 		applySmartRandomChannel(idx, appCfg.rndArchetype);
 		unlockDSP();
 	};
-	auto triggerRandomAll = & {
+	auto triggerRandomAll = [&]() {
 		for (int i = 0; i < 3; i++) randomizeChannel(i);
 		rndFlashFrames = 10;
 	};
@@ -2515,16 +2522,14 @@ int main(int argc, char* argv[])
 		pstFlashFrames = 12;
 		pushDebugLog("[PRESET] SAVED TO P" + std::to_string(slot + 1));
 	};
-	auto moveLeft = & {
+	auto moveLeft = [&]() {
 		if (mixCfgMode) return;
-		if (setupMode)
-		{
+		if (setupMode) {
 			setupPage = 1 - setupPage;
 			setupItemIdx = 0;
 			return;
 		}
-		if (modChIdx >= 0)
-		{
+		if (modChIdx >= 0) {
 			ParamModulator* m = getActiveMod();
 			if (modRow == 0) {
 				int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : getSeqTopCols());
@@ -2532,14 +2537,11 @@ int main(int argc, char* argv[])
 			} else {
 				modCol = (modCol + m->seqLen - 1) % m->seqLen;
 			}
-		} else if (reverbMode)
-		{
+		} else if (reverbMode) {
 			revKnobIdx = (revKnobIdx + 4) % 5;
-		} else if (curRow == -1)
-		{
+		} else if (curRow == -1) {
 			topBtnIdx = (topBtnIdx + 3) % 4;
-		} else
-		{
+		} else {
 			int chIdx = curCol / 2;
 			if (curRow >= 0 && curRow <= 1 && channels[chIdx].page == 2) {
 				if (subCol3 > 0) {
@@ -2556,16 +2558,14 @@ int main(int argc, char* argv[])
 			}
 		}
 	};
-	auto moveRight = & {
+	auto moveRight = [&]() {
 		if (mixCfgMode) return;
-		if (setupMode)
-		{
+		if (setupMode) {
 			setupPage = 1 - setupPage;
 			setupItemIdx = 0;
 			return;
 		}
-		if (modChIdx >= 0)
-		{
+		if (modChIdx >= 0) {
 			ParamModulator* m = getActiveMod();
 			if (modRow == 0) {
 				int maxCols = (m->mode == MOD_MANUAL) ? 1 : (m->mode == MOD_PERLIN ? 4 : getSeqTopCols());
@@ -2573,14 +2573,11 @@ int main(int argc, char* argv[])
 			} else {
 				modCol = (modCol + 1) % m->seqLen;
 			}
-		} else if (reverbMode)
-		{
+		} else if (reverbMode) {
 			revKnobIdx = (revKnobIdx + 1) % 5;
-		} else if (curRow == -1)
-		{
+		} else if (curRow == -1) {
 			topBtnIdx = (topBtnIdx + 1) % 4;
-		} else
-		{
+		} else {
 			int chIdx = curCol / 2;
 			if (curRow >= 0 && curRow <= 1 && channels[chIdx].page == 2) {
 				if (subCol3 < 2) {
@@ -2597,20 +2594,17 @@ int main(int argc, char* argv[])
 			}
 		}
 	};
-	auto moveUp = & {
-		if (mixCfgMode)
-		{
+	auto moveUp = [&]() {
+		if (mixCfgMode) {
 			mixCfgItemIdx = (mixCfgItemIdx + MIX_CFG_ITEMS - 1) % MIX_CFG_ITEMS;
 			return;
 		}
-		if (setupMode)
-		{
+		if (setupMode) {
 			int cnt = getSetupPageCount(setupPage);
 			setupItemIdx = (setupItemIdx + cnt - 1) % cnt;
 			return;
 		}
-		if (modChIdx >= 0)
-		{
+		if (modChIdx >= 0) {
 			ParamModulator* m = getActiveMod();
 			if (m->mode == MOD_SEQ) {
 				modRow = 1 - modRow;
@@ -2620,33 +2614,27 @@ int main(int argc, char* argv[])
 			return;
 		}
 		if (reverbMode) return;
-		if (curRow == 0)
-		{
+		if (curRow == 0) {
 			curRow = -1;
 			topBtnIdx = (curCol <= 1) ? 0 : (curCol == 2 ? 1 : (curCol <= 4 ? 2 : 3));
-		} else if (curRow > 0)
-		{
+		} else if (curRow > 0) {
 			curRow--;
-		} else
-		{
+		} else {
 			int chIdx = curCol / 2;
 			curRow = (channels[chIdx].page == 2) ? 1 : 2;
 		}
 	};
-	auto moveDown = & {
-		if (mixCfgMode)
-		{
+	auto moveDown = [&]() {
+		if (mixCfgMode) {
 			mixCfgItemIdx = (mixCfgItemIdx + 1) % MIX_CFG_ITEMS;
 			return;
 		}
-		if (setupMode)
-		{
+		if (setupMode) {
 			int cnt = getSetupPageCount(setupPage);
 			setupItemIdx = (setupItemIdx + 1) % cnt;
 			return;
 		}
-		if (modChIdx >= 0)
-		{
+		if (modChIdx >= 0) {
 			ParamModulator* m = getActiveMod();
 			if (m->mode == MOD_SEQ) {
 				modRow = 1 - modRow;
@@ -2658,21 +2646,18 @@ int main(int argc, char* argv[])
 		if (reverbMode) return;
 		int chIdx = curCol / 2;
 		int maxParamRow = (channels[chIdx].page == 2) ? 1 : 2;
-		if (curRow == -1)
-		{
+		if (curRow == -1) {
 			curRow = 0;
-		} else if (curRow < maxParamRow)
-		{
+		} else if (curRow < maxParamRow) {
 			curRow++;
-		} else if (curRow == maxParamRow)
-		{
+		} else if (curRow == maxParamRow) {
 			curRow = 3;
-		} else
-		{
+		} else {
 			curRow = -1;
 			topBtnIdx = (curCol <= 1) ? 0 : (curCol == 2 ? 1 : (curCol <= 4 ? 2 : 3));
 		}
 	};
+
 
 	BacklightManager backlight;
 	backlight.init();
