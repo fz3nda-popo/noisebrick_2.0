@@ -32,15 +32,17 @@ const int OLD_NUM_PRESETS = 15;
 enum RgButtons {
 	JOY_VOL_DOWN = 1,
 	JOY_VOL_UP   = 2,
-	JOY_B        = 3,
-	JOY_A        = 4,
+	JOY_A        = 3,
+	JOY_B        = 4,
 	JOY_Y        = 5,
 	JOY_X        = 6,
 	JOY_L1       = 7,
 	JOY_R1       = 8,
 	JOY_SELECT   = 9,
 	JOY_START    = 10,
-	JOY_MENU     = 11
+	JOY_MENU     = 11,
+	JOY_L2       = 13,
+	JOY_R2       = 14
 };
 
 // Управление аппаратной подсветкой экрана RG35XX
@@ -2829,6 +2831,12 @@ int main(int argc, char* argv[])
 					case JOY_L1:
 						adjustParam(-step);
 						break;
+					case JOY_L2: 
+					adjustParam(-0.12f); 
+						break;
+					case JOY_R2: 
+					adjustParam(+0.12f); 
+						break;
 					case JOY_R1:
 						adjustParam(+step);
 						break;
@@ -2866,6 +2874,12 @@ int main(int argc, char* argv[])
 						break;
 					case JOY_R1:
 						adjustParam(+step);
+						break;
+					case JOY_L2: 
+						adjustParam(-0.12f); 
+						break;
+					case JOY_R2: 
+						adjustParam(+0.12f);
 						break;
 					case JOY_A:
 						if (selectHeld) {
@@ -2909,6 +2923,12 @@ int main(int argc, char* argv[])
 						break;
 					case JOY_R1:
 						adjustParam(+step);
+						break;
+					case JOY_L2:
+					adjustParam(-0.12f); 
+						break;
+					case JOY_R2: 
+					adjustParam(+0.12f); 
 						break;
 					case JOY_A:
 						if (modRow == 0) {
@@ -2975,6 +2995,12 @@ int main(int argc, char* argv[])
 						break;
 					case JOY_R1:
 						adjustParam(+step);
+						break;
+					case JOY_L2: 
+						adjustParam(-0.12f); 
+						break;
+					case JOY_R2: 
+						adjustParam(+0.12f);
 						break;
 					case JOY_A:
 					case JOY_Y:
@@ -3063,7 +3089,22 @@ int main(int argc, char* argv[])
 							adjustParam(+step);
 						}
 						break;
+					case JOY_L2:
+						if (curRow == -1 && topBtnIdx == 1) {
+							browsePresetSlot(currentPresetIdx - 10);
+						} else {
+							adjustParam(-0.12f);
+						}
+						break;
+					case JOY_R2:
+						if (curRow == -1 && topBtnIdx == 1) {
+							browsePresetSlot(currentPresetIdx + 10);
+						} else {
+							adjustParam(+0.12f);
+						}
+						break;
 					case JOY_A:
+
 						if (curRow == -1) {
 							if (topBtnIdx == 0) {
 								setupMode = true;
