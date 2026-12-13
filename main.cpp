@@ -13,7 +13,7 @@
 #include <unistd.h>
 #include <linux/input.h>
 #include <dirent.h>
-
+#include <sys/stat.h>
 // Управление аппаратной подсветкой экрана RG35XX для режима плеера
 struct BacklightManager {
 	char brightnessPath[256] = {0};
@@ -369,7 +369,148 @@ struct CpuMonitor {
 		}
 	}
 };
-// === [PART 2A START] ===
+
+// Потоковый WAV-рекордер (44.1 kHz, 16-bit Stereo) с кольцевым буфером без блокировки DSP
+struct WavRecorder {
+    static constexpr size_t RING_SAMPLES = 44100 * 2 * 4; // 4 секунды стерео запаса в RAM
+    std::vector<Sint16> ringBuf;
+    std::atomic<size_t> writePos{0};
+    std::atomic<size_t> readPos{0};
+    std::atomic<bool> recording{false};
+    std::atomic<bool> threadRunning{false};
+
+    FILE* wavFile = nullptr;
+    uint32_t dataBytesWritten = 0;
+    char currentFileName[64] = {0};
+
+    void init() {
+        ringBuf.assign(RING_SAMPLES, 0);
+        writePos.store(0);
+        readPos.store(0);
+    }
+
+    static void writeWavHeader(FILE* f, uint32_t dataSize) {
+        if (!f) return;
+        std::fseek(f, 0, SEEK_SET);
+        uint32_t riffSize = 36 + dataSize;
+        uint32_t fmtSize = 16;
+        uint16_t audioFmt = 1; // PCM
+        uint16_t numChannels = 2;
+        uint32_t sampleRate = SAMPLE_RATE;
+        uint32_t byteRate = SAMPLE_RATE * 2 * 2;
+        uint16_t blockAlign = 4;
+        uint16_t bitsPerSample = 16;
+
+        std::fwrite("RIFF", 1, 4, f);
+        std::fwrite(&riffSize, 4, 1, f);
+        std::fwrite("WAVE", 1, 4, f);
+        std::fwrite("fmt ", 1, 4, f);
+        std::fwrite(&fmtSize, 4, 1, f);
+        std::fwrite(&audioFmt, 2, 1, f);
+        std::fwrite(&numChannels, 2, 1, f);
+        std::fwrite(&sampleRate, 4, 1, f);
+        std::fwrite(&byteRate, 4, 1, f);
+        std::fwrite(&blockAlign, 2, 1, f);
+        std::fwrite(&bitsPerSample, 2, 1, f);
+        std::fwrite("data", 1, 4, f);
+        std::fwrite(&dataSize, 4, 1, f);
+    }
+
+    bool start() {
+        if (recording.load()) return true;
+        mkdir("recordings", 0755);
+
+        // Находим первый свободный номер REC_001.wav .. REC_999.wav
+        bool opened = false;
+        for (int idx = 1; idx <= 999; idx++) {
+            std::snprintf(currentFileName, sizeof(currentFileName), "recordings/REC_%03d.wav", idx);
+            FILE* test = std::fopen(currentFileName, "rb");
+            if (test) {
+                std::fclose(test);
+                continue;
+            }
+            wavFile = std::fopen(currentFileName, "wb");
+            if (wavFile) {
+                opened = true;
+                break;
+            }
+        }
+        if (!opened || !wavFile) return false;
+
+        dataBytesWritten = 0;
+        writeWavHeader(wavFile, 0);
+        writePos.store(0);
+        readPos.store(0);
+        recording.store(true);
+
+        if (!threadRunning.load()) {
+            threadRunning.store(true);
+            std::thread([this]() {
+                Sint16 chunk[2048];
+                while (threadRunning.load()) {
+                    if (recording.load() && wavFile) {
+                        size_t r = readPos.load(std::memory_order_relaxed);
+                        size_t w = writePos.load(std::memory_order_acquire);
+                        size_t avail = (w >= r) ? (w - r) : (RING_SAMPLES - r + w);
+                        if (avail > 0) {
+                            size_t toRead = std::min(avail, (size_t)2048);
+                            for (size_t i = 0; i < toRead; i++) {
+                                chunk[i] = ringBuf[(r + i) % RING_SAMPLES];
+                            }
+                            readPos.store((r + toRead) % RING_SAMPLES, std::memory_order_release);
+                            size_t written = std::fwrite(chunk, sizeof(Sint16), toRead, wavFile);
+                            dataBytesWritten += (uint32_t)(written * sizeof(Sint16));
+                        } else {
+                            SDL_Delay(20);
+                        }
+                    } else {
+                        SDL_Delay(30);
+                    }
+                }
+            }).detach();
+        }
+        return true;
+    }
+
+    void stop() {
+        if (!recording.load()) return;
+        recording.store(false);
+        SDL_Delay(40); // даём фоновому потоку дописать хвост буфера
+        if (wavFile) {
+            // Дописываем остаток из ringBuf
+            size_t r = readPos.load(std::memory_order_relaxed);
+            size_t w = writePos.load(std::memory_order_acquire);
+            while (r != w) {
+                Sint16 s = ringBuf[r];
+                std::fwrite(&s, sizeof(Sint16), 1, wavFile);
+                dataBytesWritten += sizeof(Sint16);
+                r = (r + 1) % RING_SAMPLES;
+            }
+            readPos.store(r, std::memory_order_release);
+            writeWavHeader(wavFile, dataBytesWritten);
+            std::fflush(wavFile);
+            std::fclose(wavFile);
+            wavFile = nullptr;
+        }
+    }
+
+    // Вызывается из аудиопотока renderAudioBuffer (без системных вызовов и блокировок)
+    inline void pushSamples(const Sint16* interleavedStereo, int sampleCount) {
+        if (!recording.load(std::memory_order_relaxed)) return;
+        size_t w = writePos.load(std::memory_order_relaxed);
+        for (int i = 0; i < sampleCount; i++) {
+            ringBuf[w] = interleavedStereo[i];
+            w = (w + 1) % RING_SAMPLES;
+        }
+        writePos.store(w, std::memory_order_release);
+    }
+
+    int getElapsedSeconds() const {
+        return (int)(dataBytesWritten / (SAMPLE_RATE * 4));
+    }
+};
+WavRecorder wavRec;
+
 enum ModMode {
 	MOD_MANUAL = 0,
 	MOD_PERLIN = 1,
@@ -1938,6 +2079,7 @@ void renderAudioBuffer(Sint16* outStereo, int frames)
 			scopeWriteIdx = (scopeWriteIdx + 1) % SCREEN_W;
 		}
 	}
+	wavRec.pushSamples(outStereo, frames * 2);
 	unlockDSP();
 }
 // === [PART 3B START] ===
@@ -2151,6 +2293,7 @@ int main(int argc, char* argv[])
 
 	for (int i = 0; i < 3; i++) channels[i].init(i);
 	masterReverb.init();
+	wavRec.init();
 	loadConfig();
 	loadAutoMixConfig();
 	loadPresetsFromFile();
@@ -2217,7 +2360,10 @@ int main(int argc, char* argv[])
 	};
 
 	auto getSetupPageCount = [&](int p) -> int {
-		return (p == 0) ? 5 : 6;
+		auto getSetupPageCount = [&](int p) -> int {
+    return 6; // Теперь по 6 пунктов на обеих страницах SETUP
+};
+
 	};
 
 	auto adjustParam = [&](float delta) {
@@ -2303,13 +2449,6 @@ int main(int argc, char* argv[])
 				} else if (setupItemIdx == 3) {
 					appCfg.rndArchetype = (appCfg.rndArchetype + (dirSign > 0 ? 1 : (RND_COUNT - 1))) % RND_COUNT;
 					saveConfig();
-				} else if (setupItemIdx == 4) {
-					lockDSP();
-					appCfg.outputGainMode = (appCfg.outputGainMode + (dirSign > 0 ? 1 : 2)) % 3;
-					unlockDSP();
-					saveConfig();
-				}
-			} else {
 				if (setupItemIdx == 0) {
 					// Кнопка запуска/остановки автомикса с плавным 3.5-сек нарастанием/затуханием
 					lockDSP();
@@ -3198,15 +3337,23 @@ int main(int argc, char* argv[])
 			prevY = y;
 		}
 
-		// Мигающий мелкий оранжевый квадратик в левом нижнем углу осциллографа при автомиксе
-		if (endlessMix.isRunningOrFading()) {
-			bool blinkOn = ((frameCounter / 18) % 2) == 0;
-			if (blinkOn) {
-				drawFillRect(screen, 16, 8 + scopeH - 12, 6, 6, 0xFFF26430);
-			} else {
-				drawRectOutline(screen, 16, 8 + scopeH - 12, 6, 6, 0xFF686D76);
-			}
-		}
+		 // Мигающий мелкий оранжевый квадратик в левом нижнем углу осциллографа при автомиксе
+		 int leftIndX = 16;
+		 if (endlessMix.isRunningOrFading()) {
+			 bool blinkOn = ((frameCounter / 18) % 2) == 0;
+			 if (blinkOn) {
+				 drawFillRect(screen, leftIndX, 8 + scopeH - 12, 6, 6, 0xFFF26430);
+			 } else {
+				 drawRectOutline(screen, leftIndX, 8 + scopeH - 12, 6, 6, 0xFF686D76);
+			 }
+			 leftIndX += 11;
+		 }
+
+		 // Красная надпись REC рядом с индикатором автомикса во время записи WAV
+		 if (wavRec.recording.load()) {
+			 drawTextLeft(screen, leftIndX, 8 + scopeH - 12, "REC", 0xFFFF2A45, 1);
+		 }
+
 
 		// BPM в правом нижнем углу рамки осциллографа
 		{
@@ -3305,7 +3452,65 @@ int main(int argc, char* argv[])
 			              setupPage + 1, setupPage == 0 ? "GENERAL & SOUND" : "ENDLESS MIX & SCOPE");
 			drawTextCentered(screen, SCREEN_W / 2, boxY + 5, setupHeader, 0xFF111215, 1);
 
-			if (setupPage == 0) {
+         if (setupPage == 0) {
+             bool isRec = wavRec.recording.load();
+             const char* items[6] = {
+                 "INTERFACE MODE",
+                 "COLOR THEME",
+                 "MASTER TEMPO (BPM)",
+                 "RANDOM ENGINE ARCHETYPE",
+                 "HEADPHONE / OUTPUT GAIN",
+                 "AUDIO WAV RECORDER"
+             };
+             char vals[6][48];
+             std::snprintf(vals[0], 48, "%s", appCfg.proMode ? "PRO (PERLIN + RIFFER + ENV)" : "SIMPLE (CLASSIC 2-PAGE)");
+             std::snprintf(vals[1], 48, "%s", th.name);
+             std::snprintf(vals[2], 48, "%d BPM", appCfg.masterBpm);
+             std::snprintf(vals[3], 48, "%s", RND_ARCH_NAMES[appCfg.rndArchetype]);
+             std::snprintf(vals[4], 48, "%s", GAIN_MODE_NAMES[appCfg.outputGainMode]);
+             if (isRec) {
+                 int sec = wavRec.getElapsedSeconds();
+                 std::snprintf(vals[5], 48, "STOP REC (%02d:%02d)", sec / 60, sec % 60);
+             } else {
+                 std::snprintf(vals[5], 48, "START WAV REC");
+             }
+
+             for (int i = 0; i < 6; i++) {
+                 int iy = boxY + 32 + i * 36;
+                 bool sel = (setupItemIdx == i);
+                 if (sel) {
+                     drawFillRect(screen, boxX + 20, iy - 5, boxW - 40, 26, 0xFF262A34);
+                     drawRectOutline(screen, boxX + 20, iy - 5, boxW - 40, 26, th.focusCol);
+                 }
+                 drawTextLeft(screen, boxX + 34, iy + 4, items[i], sel ? 0xFFE6E8EE : th.textMain, 1);
+
+                 if (i == 5) {
+                     // Отдельная кнопка записи с рамкой и плавным красным пульсированием при активности
+                     int btnX = boxX + 298;
+                     int btnY = iy - 2;
+                     int btnW = 160;
+                     int btnH = 20;
+                     if (isRec) {
+                         // Плавная синусоидальная пульсация яркости красного (от тёмно-бордового до ярко-алого)
+                         float pulse = 0.5f + 0.5f * std::sin((float)frameCounter * 0.08f);
+                         uint8_t rCol = (uint8_t)(135 + pulse * 120);
+                         uint8_t gCol = (uint8_t)(18 + pulse * 24);
+                         uint8_t bCol = (uint8_t)(28 + pulse * 30);
+                         Uint32 pulseRed = 0xFF000000 | ((Uint32)rCol << 16) | ((Uint32)gCol << 8) | (Uint32)bCol;
+
+                         drawFillRect(screen, btnX, btnY, btnW, btnH, pulseRed);
+                         drawRectOutline(screen, btnX, btnY, btnW, btnH, sel ? th.focusCol : 0xFFFF4D66);
+                         drawTextCentered(screen, btnX + btnW / 2, btnY + 6, vals[5], 0xFFFFFFFF, 1);
+                     } else {
+                         drawFillRect(screen, btnX, btnY, btnW, btnH, 0xFF1A1C21);
+                         drawRectOutline(screen, btnX, btnY, btnW, btnH, sel ? th.focusCol : th.grid);
+                         drawTextCentered(screen, btnX + btnW / 2, btnY + 6, vals[5], sel ? th.focusCol : th.textMain, 1);
+                     }
+                 } else {
+                     drawTextLeft(screen, boxX + 300, iy + 4, vals[i], sel ? th.focusCol : th.textDim, 1);
+                 }
+             }
+         }
 				const char* items[5] = {
 					"INTERFACE MODE",
 					"COLOR THEME",
@@ -3748,6 +3953,8 @@ int main(int argc, char* argv[])
 	saveConfig();
 	SDL_Delay(60);
 	if (joy) SDL_JoystickClose(joy);
+	wavRec.stop();
+	wavRec.threadRunning.store(false);
 	SDL_Quit();
 	return 0;
 }
