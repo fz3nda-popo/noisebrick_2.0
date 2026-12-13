@@ -1,4 +1,3 @@
-// === [PART 1 START] ===
 #include <SDL/SDL.h>
 #include <cmath>
 #include <cstring>
