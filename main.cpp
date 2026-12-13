@@ -3294,53 +3294,6 @@ int main(int argc, char* argv[])
                              "DPAD U/D:SCROLL   L1/R1:ADJUST   B/Y:BACK TO SETUP",
                              th.focusCol, 1);
 
-        } else if (setupMode) {
-			// Отдельное окно детальных настроек автомикса (сохраняется в automix.cfg)
-			int boxX = 16, boxY = 128, boxW = SCREEN_W - 32, boxH = SCREEN_H - 152;
-			drawFillRect(screen, boxX, boxY, boxW, boxH, th.panelBg);
-			drawRectOutline(screen, boxX, boxY, boxW, boxH, th.grid);
-			drawFillRect(screen, boxX, boxY, boxW, 18, th.setupCol);
-			drawTextCentered(screen, SCREEN_W / 2, boxY + 5, "ENDLESS MIX SETTINGS (AUTOMIX.CFG)", 0xFF111215, 1);
-
-			const char* mLabels[MIX_CFG_ITEMS] = {
-				"PRESET HOLD TIME",
-				"TEMPO DRIFT MODE",
-				"CHANNEL CROSSFADE",
-				"SETTLE PAUSE (NO KNOBS)",
-				"FILTER SWEEP MIN",
-				"FILTER SWEEP MAX",
-				"FILTER SWEEP RANGE",
-				"FREQ PERLIN MIN",
-				"FREQ PERLIN MAX",
-				"FREQ PERLIN DEPTH (MAX 10%)"
-			};
-			char mVals[MIX_CFG_ITEMS][36];
-			std::snprintf(mVals[0], 36, "%.1f MIN (%dS)", mixCfg.presetHoldSec / 60.0f, mixCfg.presetHoldSec);
-			std::snprintf(mVals[1], 36, "%s", mixCfg.bpmDrift ? "DRIFT (72..140)" : "FIXED BPM");
-			std::snprintf(mVals[2], 36, "%d SEC", mixCfg.crossfadeSec);
-			std::snprintf(mVals[3], 36, "%d SEC", mixCfg.settleSec);
-			std::snprintf(mVals[4], 36, "%d SEC", mixCfg.cutSweepMinSec);
-			std::snprintf(mVals[5], 36, "%d SEC", mixCfg.cutSweepMaxSec);
-			std::snprintf(mVals[6], 36, "+-%d%%", mixCfg.cutRangePct);
-			std::snprintf(mVals[7], 36, "%d SEC", mixCfg.freqModMinSec);
-			std::snprintf(mVals[8], 36, "%d SEC", mixCfg.freqModMaxSec);
-			std::snprintf(mVals[9], 36, "%d%%", mixCfg.freqDepthPct);
-
-			for (int i = 0; i < MIX_CFG_ITEMS; i++) {
-				int iy = boxY + 26 + i * 26;
-				bool sel = (mixCfgItemIdx == i);
-				if (sel) {
-					drawFillRect(screen, boxX + 20, iy - 3, boxW - 40, 20, 0xFF262A34);
-					drawRectOutline(screen, boxX + 20, iy - 3, boxW - 40, 20, th.focusCol);
-				}
-				drawTextLeft(screen, boxX + 34, iy + 3, mLabels[i], sel ? 0xFFE6E8EE : th.textMain, 1);
-				drawTextLeft(screen, boxX + 360, iy + 3, mVals[i], sel ? th.focusCol : th.textDim, 1);
-			}
-
-			drawTextCentered(screen, SCREEN_W / 2, boxY + boxH - 14,
-			                 "DPAD U/D:SELECT   L1/R1:ADJUST   B/Y:BACK TO SETUP",
-			                 th.focusCol, 1);
-
 		} else if (setupMode) {
 			int boxX = 16, boxY = 128, boxW = SCREEN_W - 32, boxH = SCREEN_H - 152;
 			drawFillRect(screen, boxX, boxY, boxW, boxH, th.panelBg);
