@@ -1,52 +1,45 @@
-name: Build NoiseBrick
-on: [push]
+name: Build NoiseBrick 2.0 (RG35XX & RG35XX Plus Knulli)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
 jobs:
-  build:
+  build-rg35xx-plus-knulli:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: libsdl-org/SDL-1.2
-          path: SDL-1.2.15
-      - name: Build Static SDL 1.2 & NoiseBrick (ARM Hard-Float)
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install aarch64 cross-compiler and SDL1.2 headers
         run: |
-          set -e
           sudo apt-get update
-          sudo apt-get install -y g++-arm-linux-gnueabihf gcc-arm-linux-gnueabihf make autoconf automake libtool
+          sudo apt-get install -y g++-aarch64-linux-gnu libsdl1.2-dev
 
-          cd SDL-1.2.15
-          ./autogen.sh
-          CFLAGS="-O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -fcommon" \
-          ./configure --host=arm-linux-gnueabihf --prefix="$(pwd)/../sysroot" \
-            --disable-shared --enable-static \
-            --disable-video-x11 --disable-video-opengl --disable-video-dummy \
-            --enable-video-fbcon --enable-joystick \
-            --disable-audio --disable-cdrom --disable-input-tslib
-          make -j$(nproc)
-          make install
-          cd ..
+      - name: Build NoiseBrick for RG35XX Plus (Knulli aarch64)
+        run: |
+          mkdir -p dist_knulli/NoiseBrick
+          aarch64-linux-gnu-g++ -O3 -std=c++17 -march=armv8-a+crc+simd \
+            main.cpp -o dist_knulli/NoiseBrick/NoiseBrick \
+            -I/usr/include/SDL \
+            -Wl,--unresolved-symbols=ignore-in-shared-libs \
+            -lSDL -lpthread -ldl
+          chmod +x dist_knulli/NoiseBrick/NoiseBrick
 
-                    mkdir -p out/NoiseBrick2
-          arm-linux-gnueabihf-g++ -O3 -std=c++17 -march=armv7-a -mfpu=neon -mfloat-abi=hard \
-            main.cpp -o out/NoiseBrick2/NoiseBrick2 \
-            -Isysroot/include -Lsysroot/lib \
-            -lSDL -lpthread -lm -ldl -static
-
-          cat << 'EOF' > out/NoiseBrick2.sh
-          #!/bin/sh
-          progdir=$(dirname "$0")/NoiseBrick2
-          cd "$progdir"
-          export SDL_VIDEODRIVER=fbcon
-          export SDL_FBDEV=/dev/fb0
-          export SDL_NOMOUSE=1
-          HOME="$progdir" ./NoiseBrick2 > "$progdir/log.txt" 2>&1
-          dd if=/dev/zero of=/dev/fb0 bs=1228800 count=1 >/dev/null 2>&1
+      - name: Create Knulli launcher script
+        run: |
+          cat << 'EOF' > dist_knulli/NoiseBrick.sh
+          #!/bin/bash
+          PORT_DIR="$(cd "$(dirname "$0")" && pwd)/NoiseBrick"
+          cd "$PORT_DIR" || exit 1
+          chmod +x ./NoiseBrick
+          ./NoiseBrick > noisebrick_log.txt 2>&1
           EOF
-          chmod +x out/NoiseBrick2/NoiseBrick2 out/NoiseBrick2.sh
-      - name: Upload ready APPS package
+          chmod +x dist_knulli/NoiseBrick.sh
+
+      - name: Upload Knulli Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NoiseBrick2-GarlicOS-APPS
-          path: out/
-
+          name: NoiseBrick-RG35XX-Plus-Knulli
+          path: dist_knulli/
