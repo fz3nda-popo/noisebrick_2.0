@@ -278,7 +278,6 @@ static const Glyph FONT_5X7[] = {
 	{'W', {0x3F,0x40,0x38,0x40,0x3F}}, {'X', {0x63,0x14,0x08,0x14,0x63}},
 	{'Y', {0x07,0x08,0x70,0x08,0x07}}, {'Z', {0x61,0x51,0x49,0x45,0x43}}
 };
-// === [PART 2 START] ===
 inline float hash1D(int x)
 {
 	uint32_t n = (uint32_t)x * 1597334677U;
@@ -1952,10 +1951,15 @@ void renderAudioBuffer(Sint16* outStereo, int frames)
 inline void putPixel(SDL_Surface* s, int x, int y, Uint32 col)
 {
 	if ((unsigned)x >= (unsigned)s->w || (unsigned)y >= (unsigned)s->h) return;
-	Uint32 rbSwapped = (col & 0xFF00FF00) | ((col & 0x00FF0000) >> 16) | ((col & 0x000000FF) << 16);
+	Uint32 outCol = col;
+	// Если у экрана формат BGR (как на старом RG35XX, где Rshift == 0), меняем R и B местами
+	if (s->format && s->format->Rshift == 0) {
+		outCol = (col & 0xFF00FF00) | ((col & 0x00FF0000) >> 16) | ((col & 0x000000FF) << 16);
+	}
 	Uint32* pixels = (Uint32*)s->pixels;
-	pixels[y * (s->pitch / 4) + x] = rbSwapped;
+	pixels[y * (s->pitch / 4) + x] = outCol;
 }
+
 void drawLine(SDL_Surface* s, int x0, int y0, int x1, int y1, Uint32 col)
 {
 	int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
